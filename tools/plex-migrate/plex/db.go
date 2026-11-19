@@ -25,7 +25,7 @@ type DBSource struct {
 	db      *sql.DB
 	dataDir string
 	account int64
-	scratch string
+	cleanup func() // removes the local scratch copy
 	typeCol string // metadata_items' type column: "metadata_type" (Plex DB) or "type"
 }
 
@@ -37,38 +37,57 @@ func OpenDB(ctx context.Context, dataDir string, account int64) (*DBSource, erro
 	if _, err := os.Stat(src); err != nil {
 		return nil, fmt.Errorf("plex database not found at %s: %w", src, err)
 	}
-	scratch, err := os.MkdirTemp("", "plex-migrate-")
+	dst, cleanup, err := SnapshotDB(src)
 	if err != nil {
+		return nil, fmt.Errorf("copy plex database: %w", err)
+	}
+	db, err := sql.Open("sqlite", ReaderDSN(dst))
+	if err != nil {
+		cleanup()
 		return nil, err
 	}
+	if err := db.PingContext(ctx); err != nil {
+		db.Close()
+		cleanup()
+		return nil, fmt.Errorf("open plex database copy: %w", err)
+	}
+	typeCol, err := detectTypeCol(ctx, db)
+	if err != nil {
+		db.Close()
+		cleanup()
+		return nil, err
+	}
+	return &DBSource{db: db, dataDir: dataDir, account: account, cleanup: cleanup, typeCol: typeCol}, nil
+}
+
+// ReaderDSN opens a local SQLite copy read-only at the SQL level: query_only,
+// not mode=ro, and no journal_mode pragma (the copy is opened as-is).
+func ReaderDSN(path string) string {
+	return (&url.URL{Scheme: "file", Path: path, RawQuery: "_pragma=busy_timeout(5000)&_pragma=query_only(1)"}).String()
+}
+
+// SnapshotDB copies a SQLite database and its WAL sidecars to a local scratch
+// directory, returning the copy's path and a cleanup that removes it. The source
+// is only read. Copying locally is what lets a WAL database on a network mount be
+// read: modernc.org/sqlite's fcntl locking fails on SMB/AFP (the macOS Xfsctl
+// crash), but a local copy locks normally.
+func SnapshotDB(src string) (string, func(), error) {
+	scratch, err := os.MkdirTemp("", "plex-migrate-")
+	if err != nil {
+		return "", nil, err
+	}
+	cleanup := func() { os.RemoveAll(scratch) }
 	dst := filepath.Join(scratch, "library.db")
 	for _, suffix := range []string{"", "-wal", "-shm"} {
 		if err := copyFile(src+suffix, dst+suffix); err != nil {
 			if suffix != "" && os.IsNotExist(err) {
 				continue // a checkpointed database has no WAL sidecars
 			}
-			os.RemoveAll(scratch)
-			return nil, fmt.Errorf("copy plex database: %w", err)
+			cleanup()
+			return "", nil, err
 		}
 	}
-	dsn := (&url.URL{Scheme: "file", Path: dst, RawQuery: "mode=ro"}).String()
-	db, err := sql.Open("sqlite", dsn)
-	if err != nil {
-		os.RemoveAll(scratch)
-		return nil, err
-	}
-	if err := db.PingContext(ctx); err != nil {
-		db.Close()
-		os.RemoveAll(scratch)
-		return nil, fmt.Errorf("open plex database copy: %w", err)
-	}
-	typeCol, err := detectTypeCol(ctx, db)
-	if err != nil {
-		db.Close()
-		os.RemoveAll(scratch)
-		return nil, err
-	}
-	return &DBSource{db: db, dataDir: dataDir, account: account, scratch: scratch, typeCol: typeCol}, nil
+	return dst, cleanup, nil
 }
 
 func copyFile(src, dst string) error {
@@ -88,8 +107,8 @@ func copyFile(src, dst string) error {
 
 func (s *DBSource) Close() error {
 	err := s.db.Close()
-	if s.scratch != "" {
-		os.RemoveAll(s.scratch)
+	if s.cleanup != nil {
+		s.cleanup()
 	}
 	return err
 }

@@ -242,3 +242,47 @@ func TestDBItemsMetadataTypeColumn(t *testing.T) {
 		t.Errorf("files = %v", m.Files)
 	}
 }
+
+// SnapshotDB copies the database and its WAL sidecars to a local scratch dir and
+// cleans it up. This is what lets a WAL database on a network mount be read.
+func TestSnapshotDB(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "src.db")
+	db, err := sql.Open("sqlite", src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`CREATE TABLE t (x INTEGER); INSERT INTO t VALUES (42)`); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	// Sidecars as a WAL database has them (empty here: the copy must carry them).
+	for _, suffix := range []string{"-wal", "-shm"} {
+		if err := os.WriteFile(src+suffix, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dst, cleanup, err := SnapshotDB(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		if _, err := os.Stat(dst + suffix); err != nil {
+			t.Errorf("copy missing %q: %v", suffix, err)
+		}
+	}
+	d, err := sql.Open("sqlite", ReaderDSN(dst))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var x int
+	if err := d.QueryRow("SELECT x FROM t").Scan(&x); err != nil || x != 42 {
+		t.Fatalf("read copy = %d, %v", x, err)
+	}
+	d.Close()
+	scratch := filepath.Dir(dst)
+	cleanup()
+	if _, err := os.Stat(scratch); !os.IsNotExist(err) {
+		t.Errorf("cleanup left the scratch dir: %v", err)
+	}
+}

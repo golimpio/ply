@@ -17,6 +17,8 @@ import (
 	"time"
 
 	_ "modernc.org/sqlite"
+
+	"ply/tools/plex-migrate/plex"
 )
 
 // PlyItem is a ply library item, read for the path join.
@@ -35,8 +37,15 @@ type PlyItem struct {
 // the ply database; matching and watch state go through the ply API.
 func ReadPlyItems(ctx context.Context, dataDir string) ([]PlyItem, error) {
 	dbPath := filepath.Join(dataDir, "ply.db")
-	dsn := (&url.URL{Scheme: "file", Path: dbPath, RawQuery: "mode=ro"}).String()
-	db, err := sql.Open("sqlite", dsn)
+	// Snapshot locally first: a WAL database on a network mount cannot be opened
+	// in place (modernc.org/sqlite's fcntl fails on SMB/AFP). On the real machine
+	// the copy is local and fast. Read-only at the SQL level.
+	dst, cleanup, err := plex.SnapshotDB(dbPath)
+	if err != nil {
+		return nil, fmt.Errorf("copy ply database: %w", err)
+	}
+	defer cleanup()
+	db, err := sql.Open("sqlite", plex.ReaderDSN(dst))
 	if err != nil {
 		return nil, err
 	}
