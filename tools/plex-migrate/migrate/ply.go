@@ -143,3 +143,9 @@ func (c *PlyClient) SetWatched(ctx context.Context, id int64, watched bool) erro
 	return c.do(ctx, http.MethodPut, fmt.Sprintf("/api/items/%d/watched", id),
 		map[string]any{"watched": watched})
 }
+
+// Art writes the sidecar next to the media; the running ply picks it up on its
+// next scan/watch (local art beats TMDB and is pinned).
+func (c *PlyClient) Art(ctx context.Context, op Op, src plex.Source, force bool) error {
+	return writeSidecar(ctx, op, src, force)
+}

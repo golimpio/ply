@@ -185,12 +185,14 @@ func (p *Plan) buildShow(show plex.Item, episodes, seasons []plex.Item, join fun
 	}
 	if rep != nil {
 		p.artOp(OpPoster, show, "poster", showPosterTarget(showFolder), hasShowPoster(showFolder), force)
+		p.Ops[len(p.Ops)-1].PlyShow = rep.Show
 	}
 	for _, se := range seasons {
 		if se.Show != show.Title || rep == nil {
 			continue
 		}
 		p.artOp(OpSeasonPoster, se, "poster", seasonPosterTarget(showFolder, se.Season), hasSeasonPoster(showFolder, se.Season), force)
+		p.Ops[len(p.Ops)-1].PlyShow = rep.Show
 	}
 	for _, ep := range episodes {
 		if ep.Show != show.Title {

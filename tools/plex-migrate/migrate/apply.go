@@ -10,11 +10,21 @@ import (
 	"ply/tools/plex-migrate/plex"
 )
 
-// Apply executes the plan's non-skipped ops. Artwork is fetched from the Plex
-// source and written next to the media via temp+rename; matches and watch state
-// go through the ply API. It is idempotent: an existing sidecar is left alone
-// unless force, and a Plex item with no image writes nothing. Plex is only read.
-func Apply(ctx context.Context, p *Plan, src plex.Source, ply *PlyClient, force bool, log func(string)) error {
+// PlyTarget is where the migration writes: a running ply server (PlyClient, over
+// the API) or a local ply database (LocalTarget, in process). Art writes the
+// sidecar and makes ply serve it; the others match titles and set watch state.
+type PlyTarget interface {
+	MatchMovie(ctx context.Context, id int64, tmdb int64, imdb string) error
+	MatchShow(ctx context.Context, show string, tmdb int64, imdb string) error
+	SetProgress(ctx context.Context, id int64, positionSec, durationSec float64) error
+	SetWatched(ctx context.Context, id int64, watched bool) error
+	Art(ctx context.Context, op Op, src plex.Source, force bool) error
+}
+
+// Apply executes the plan's non-skipped ops through target. It is idempotent:
+// existing sidecars are left alone unless force, and a Plex item with no image
+// writes nothing. Plex is only read.
+func Apply(ctx context.Context, p *Plan, src plex.Source, target PlyTarget, force bool, log func(string)) error {
 	var errs []error
 	for _, op := range p.Ops {
 		if op.Skip {
@@ -26,15 +36,15 @@ func Apply(ctx context.Context, p *Plan, src plex.Source, ply *PlyClient, force 
 		var err error
 		switch op.Type {
 		case OpPoster, OpBackdrop, OpSeasonPoster, OpEpisodeStill:
-			err = applyArt(ctx, op, src, force)
+			err = target.Art(ctx, op, src, force)
 		case OpMatchMovie:
-			err = ply.MatchMovie(ctx, op.PlyID, op.TMDB, op.IMDb)
+			err = target.MatchMovie(ctx, op.PlyID, op.TMDB, op.IMDb)
 		case OpMatchShow:
-			err = ply.MatchShow(ctx, op.PlyShow, op.TMDB, op.IMDb)
+			err = target.MatchShow(ctx, op.PlyShow, op.TMDB, op.IMDb)
 		case OpProgress:
-			err = ply.SetProgress(ctx, op.PlyID, op.PositionSec, op.DurationSec)
+			err = target.SetProgress(ctx, op.PlyID, op.PositionSec, op.DurationSec)
 		case OpWatched:
-			err = ply.SetWatched(ctx, op.PlyID, op.Watched)
+			err = target.SetWatched(ctx, op.PlyID, op.Watched)
 		}
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s %s: %w", op.Type, opDesc(op), err))
@@ -58,7 +68,10 @@ func opDesc(op Op) string {
 	return fmt.Sprintf("ply item %d", op.PlyID)
 }
 
-func applyArt(ctx context.Context, op Op, src plex.Source, force bool) error {
+// writeSidecar fetches the op's selected image from src and writes it to
+// op.Target via temp+rename. An existing sidecar is left alone unless force; a
+// Plex item with no image writes nothing.
+func writeSidecar(ctx context.Context, op Op, src plex.Source, force bool) error {
 	if !force {
 		if _, err := os.Stat(op.Target); err == nil {
 			return nil // a sidecar appeared since the plan; leave it
