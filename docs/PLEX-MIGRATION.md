@@ -268,10 +268,12 @@ or a historical `watched_at`. To import Plex `view_count` (>1) and `last_viewed_
 
 ## 7. Procedure (phased)
 
-Implemented as the standalone `tools/plex-migrate` command (`make build-tools`). Flags:
-`-plex-url`/`-plex-token` (API mode) **or** `-plex-data` (DB mode), `-ply-data` (the path join),
-`-ply-url`/`-ply-token` (matching/watch writes), `-path-map old=new`, `-account`, `-force`.
-**Dry-run by default**; `-apply` writes. It logs a plan and never touches Plex data read-write.
+Implemented as the standalone `tools/plex-migrate` command (`make build-tools`). **Self-contained
+local mode** (default): with just `-plex-data` and `-ply-data` it opens/creates `ply.db`, adds Plex's
+library folders, scans the media in process (ply's scanner + ffprobe), then migrates — no running ply
+server needed. `-ply-url`/`-ply-token` drive a running ply over its API instead. Other flags:
+`-plex-url`/`-plex-token` (Plex API mode), `-path-map old=new`, `-account`, `-ffprobe`, `-force`.
+**It performs the migration by default**; `-dry-run` previews. It never touches Plex data read-write.
 
 **Phase 0 — prepare.** Verify ply scanned the roots (join coverage report: how many Plex files found a
 ply item). Ensure TMDB key. Copy the Plex DB if DB mode. Build a path→ply-item index from `GET /api/items`
@@ -398,15 +400,19 @@ The tool lives in `tools/plex-migrate/` (a standalone command, `make build-tools
 - `plex/` — read Plex behind one `Source` interface: `APISource` (HTTP + token, exact selected art) and
   `DBSource` (a read-only copy of the SQLite DB + `Metadata` bundles). Models, guid parsing (legacy +
   new agents), normalised `[]Item`. Table-tested with a fixture DB and a fake API server.
-- `migrate/` — `ReadPlyItems` (reads `ply.db` read-only for the path join), `PathMap` (mount-prefix
-  rewriting + NFC normalisation), `BuildPlan`/`Render` (the dry-run plan), sidecar naming that reuses
-  `internal/metadata/localart.go`, and `Apply` (atomic sidecar writes + ply API match/progress/watched;
-  idempotent). Tested against a fake Plex source and a fake ply API.
-- `main.go` — flags, wiring, the report; dry-run by default, `-apply` to write.
+- `migrate/` — `ReadPlyItems` + `SnapshotDB` (a local read-only copy for the path join, so a WAL DB on
+  a network mount reads fine), `PathMap` (mount-prefix rewriting + NFC normalisation), `BuildPlan`/
+  `Render` (the plan), sidecar naming reusing `internal/metadata/localart.go`, and `Apply` through a
+  `PlyTarget`: `PlyClient` (a running ply, over the API) or `LocalTarget` (in process —
+  `SetupLocalLibrary` adds the folders and scans with `internal/library` + `internal/probe`, writes
+  sidecars and records them via `internal/store`, matches via the metadata worker, sets watch state).
+  Idempotent. Tested against a fake Plex source, a fake ply API and a real store.
+- `main.go` — flags, wiring, the report; performs the migration by default, `-dry-run` to preview;
+  local mode (just the two data dirs) or API mode (`-ply-url`).
 
-Stdlib-first; the only ply import is `internal/metadata` (sidecar conventions). Watch state currently
-goes through the ply API (position + watched flag); full `play_count`/`last_viewed_at` fidelity would
-need a direct-store write mode (future).
+Reuses ply's own packages (`internal/library`, `internal/probe`, `internal/store`, `internal/metadata`)
+so the local scan and matching behave exactly like the server. Watch state imports position + watched
+flag; full `play_count`/`last_viewed_at` fidelity is future work.
 
 ---
 
