@@ -38,16 +38,20 @@ type PlyItem struct {
 
 // ReadPlyItems reads ply's items from a read-only copy of <dataDir>/ply.db.
 func ReadPlyItems(ctx context.Context, dataDir string) ([]PlyItem, error) {
-	dbPath := filepath.Join(dataDir, "ply.db")
 	// Snapshot locally first: a WAL database on a network mount cannot be opened
 	// in place (modernc.org/sqlite's fcntl fails on SMB/AFP). On the real machine
 	// the copy is local and fast. Read-only at the SQL level.
-	dst, cleanup, err := plex.SnapshotDB(dbPath)
+	dst, cleanup, err := plex.SnapshotDB(filepath.Join(dataDir, "ply.db"))
 	if err != nil {
 		return nil, fmt.Errorf("copy ply database: %w", err)
 	}
 	defer cleanup()
-	db, err := sql.Open("sqlite", plex.ReaderDSN(dst))
+	return readPlyItems(ctx, dst)
+}
+
+// readPlyItems reads the items of the ply database at dbPath, read-only.
+func readPlyItems(ctx context.Context, dbPath string) ([]PlyItem, error) {
+	db, err := sql.Open("sqlite", plex.ReaderDSN(dbPath))
 	if err != nil {
 		return nil, err
 	}
@@ -55,7 +59,7 @@ func ReadPlyItems(ctx context.Context, dataDir string) ([]PlyItem, error) {
 	rows, err := db.QueryContext(ctx,
 		`SELECT id, kind, path, show, season, episode, title_id, duration_sec FROM items`)
 	if err != nil {
-		return nil, fmt.Errorf("read ply items (is %s a ply data dir?): %w", dbPath, err)
+		return nil, fmt.Errorf("read ply items (is -ply-data a ply data dir?): %w", err)
 	}
 	defer rows.Close()
 	var out []PlyItem

@@ -17,24 +17,41 @@ import (
 	"ply/tools/plex-migrate/plex"
 )
 
-// SetupLocalLibrary opens (or creates) the ply database at dataDir, adds the
-// Plex library folders (mapped through pm) and scans them with ply's own
-// scanner, so the items exist for the path join. It returns the open store and
-// the indexed items; the caller closes the store. ffprobeBin names ffprobe
-// ("" → "ffprobe" on PATH). This is what makes the tool self-contained: no
-// running ply server is needed. An ffprobe that does not run stops it before
-// anything is changed: every file would fail to probe. prog gets a line per
-// folder, the scan's steps (folders read, then files probed) and a summary.
-func SetupLocalLibrary(ctx context.Context, dataDir string, src plex.Source, pm PathMap, ffprobeBin string, log *slog.Logger, prog Progress) (*store.Store, []PlyItem, error) {
-	if err := probe.CheckPrograms(ctx, probe.FFprobeProgram(ffprobeBin)); err != nil {
+// LocalOptions sets up SetupLocalLibrary.
+type LocalOptions struct {
+	DataDir string  // ply's data directory: its ply.db is opened or created
+	FFprobe string  // the ffprobe binary ("" → "ffprobe" on PATH)
+	PathMap PathMap // Plex paths → ply paths
+	NoMatch bool    // the titles are not to be matched: no key is needed
+	Log     *slog.Logger
+	Prog    Progress // a line per folder, the scan's steps (folders read, then files probed), a summary
+}
+
+// SetupLocalLibrary opens (or creates) the ply database, adds the Plex library
+// folders and scans them with ply's own scanner, so the items exist for the path
+// join. It returns the open store and the indexed items; the caller closes the
+// store. This is what makes the tool self-contained: no running ply server is
+// needed. What the migration needs from outside is checked before any folder is
+// added: an ffprobe that runs (every file would fail to probe), and, unless
+// NoMatch, the TMDB and TVDB keys the matches need (CheckKeys).
+func SetupLocalLibrary(ctx context.Context, src plex.Source, o LocalOptions) (*store.Store, []PlyItem, error) {
+	if err := probe.CheckPrograms(ctx, probe.FFprobeProgram(o.FFprobe)); err != nil {
 		return nil, nil, err
 	}
-	prober := probe.FFprobe{Bin: ffprobeBin}
-	st, err := store.Open(filepath.Join(dataDir, "ply.db"))
+	prog, pm := o.Prog, o.PathMap
+	prober := probe.FFprobe{Bin: o.FFprobe}
+	st, err := store.Open(filepath.Join(o.DataDir, "ply.db"))
 	if err != nil {
 		return nil, nil, fmt.Errorf("open ply database: %w", err)
 	}
 	libs, err := src.Libraries(ctx)
+	if err == nil && !o.NoMatch {
+		prog.say("Checking the TMDB and TVDB keys…")
+		var items []plex.Item
+		if items, err = src.Items(ctx); err == nil {
+			err = CheckKeys(ctx, localSettings(st, o.Log), items)
+		}
+	}
 	if err != nil {
 		st.Close()
 		return nil, nil, err
@@ -62,7 +79,7 @@ func SetupLocalLibrary(ctx context.Context, dataDir string, src plex.Source, pm 
 		st.Close()
 		return nil, nil, fmt.Errorf("no Plex library folders to add (check the Plex libraries and -path-map)")
 	}
-	scanner := library.NewScanner(ctx, st, prober, rootPathsOf(roots), log)
+	scanner := library.NewScanner(ctx, st, prober, rootPathsOf(roots), o.Log)
 	scanner.SetSettle(0) // a migration indexes every file, however recently changed
 	scanner.SetRoots(roots)
 	dirs := 0
@@ -80,7 +97,7 @@ func SetupLocalLibrary(ctx context.Context, dataDir string, src plex.Source, pm 
 		st.Close()
 		return nil, nil, fmt.Errorf("scan media: %w", err)
 	}
-	items, err := ReadPlyItems(ctx, dataDir)
+	items, err := ReadPlyItems(ctx, o.DataDir)
 	if err != nil {
 		st.Close()
 		return nil, nil, err
@@ -116,9 +133,8 @@ type LocalTarget struct {
 }
 
 // NewLocalTarget builds the in-process applier over the open store of the ply data
-// directory dataDir. The keys are ply's (localSettings); without them, matching is
-// skipped, and so is the artwork of the titles that are not matched (watch state
-// still migrates).
+// directory dataDir. The keys are ply's (localSettings), checked by SetupLocalLibrary
+// before anything is done.
 func NewLocalTarget(st *store.Store, dataDir string, log *slog.Logger) *LocalTarget {
 	return &LocalTarget{
 		store:  st,
@@ -190,7 +206,7 @@ func (t *LocalTarget) SetWatched(ctx context.Context, id int64, watched bool) er
 // title's, so an op whose title is not matched yet is skipped (a run once ply has
 // matched it does it).
 func (t *LocalTarget) Art(ctx context.Context, op Op, src plex.Source) error {
-	titleID, err := t.titleOf(ctx, op)
+	titleID, err := titleOf(ctx, t.store, op)
 	if err != nil {
 		return err
 	}
@@ -224,21 +240,28 @@ func (t *LocalTarget) Art(ctx context.Context, op Op, src plex.Source) error {
 	return err
 }
 
-// titleOf returns the ply title an art op's slot belongs to: the film's, or the
-// show's; 0 when it is not matched.
-func (t *LocalTarget) titleOf(ctx context.Context, op Op) (int64, error) {
+// titleOf returns the ply title an op is about: the film's, or the show's (for a
+// show, season or episode); 0 when it is not matched.
+func titleOf(ctx context.Context, st *store.Store, op Op) (int64, error) {
+	id, _, err := matchOf(ctx, st, op)
+	return id, err
+}
+
+// matchOf is titleOf with the state of the match (store.MatchManual for a
+// person's choice).
+func matchOf(ctx context.Context, st *store.Store, op Op) (titleID int64, state string, err error) {
 	if op.PlyShow == "" {
-		e, err := t.store.GetEntry(ctx, op.PlyID)
+		e, err := st.GetEntry(ctx, op.PlyID)
 		if errors.Is(err, store.ErrNotFound) {
-			return 0, nil
+			return 0, "", nil
 		}
-		return e.TitleID, err
+		return e.TitleID, e.MatchState, err
 	}
-	sm, err := t.store.GetSeriesMatch(ctx, op.PlyShow)
+	sm, err := st.GetSeriesMatch(ctx, op.PlyShow)
 	if errors.Is(err, store.ErrNotFound) {
-		return 0, nil
+		return 0, "", nil
 	}
-	return sm.TitleID, err
+	return sm.TitleID, sm.State, err
 }
 
 // Close stops the metadata worker's background work.

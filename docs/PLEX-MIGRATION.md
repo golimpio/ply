@@ -42,8 +42,9 @@ picture. The tool skips the slots that have one.
 - ply has scanned the **same media folders** Plex uses (add them as roots, `POST /api/scan`, wait for
   `GET /api/scan` `running:false`). The migration joins on `items.path`, so the files must be indexed.
 - A TMDB key is set in ply (`PATCH /api/settings {tmdbKey}` or `-tmdb-key`/`PLY_TMDB_KEY`), online
-  lookups on, so matched titles get text. Without a key, artwork/watch-state still migrate; text stays
-  filename/NFO-only.
+  lookups on, so matched titles get text; a TVDB key too for the shows whose only id is TVDB's. The tool
+  tests the keys before it does anything (`migrate.CheckKeys`); without them it migrates only with
+  `-no-match` (watch state, and the art of titles ply has matched).
 - One of:
   - **API mode:** a running Plex Media Server + an `X-Plex-Token` (see §4). Preferred: version-stable,
     returns the *selected* art and external ids directly.
@@ -298,11 +299,20 @@ local mode** (default): with just `-plex-data` and `-ply-data` it opens/creates 
 library folders, scans the media in process (ply's scanner + ffprobe), then migrates — no running ply
 server needed. `-ply-url`/`-ply-token` drive a running ply over its API instead. Other flags:
 `-plex-url`/`-plex-token` (Plex API mode), `-path-map old=new`, `-account`, `-ffprobe`.
-It shows the plan and **asks before it migrates** (`-yes` skips the question); `-dry-run` previews and
-writes nothing. The long steps say how far they are: the folders read and files probed during the scan,
+Before any folder is added it checks what it needs from outside: ffprobe (`-version`), and the TMDB/TVDB
+keys the matches need, tested as the Settings page's Test button does (`migrate.CheckKeys`); a problem
+stops it with which, why and the fix, or `-no-match` to migrate without matching. It shows the plan and
+**asks before it migrates** (`-yes` skips the question); `-dry-run` previews and writes nothing. The long steps say how far they are: the folders read and files probed during the scan,
 the ops done while applying (failures get a line each, skips are counted by reason). It never touches
 Plex data read-write.
 Artwork needs the local mode (it writes ply's data folder): over `-ply-url` it is skipped.
+`-audit` (read-only, `migrate.Audit`) builds the same plan and checks each op against a copy of ply's
+database (`OpenPlySnapshot`): the title matched to the one Plex's ids name, Plex's picture pinned in the
+slot, the watched flag, the resume point within 5 s. It lists the gaps by reason, and the Plex files with
+no ply item. A migration runs the same check first (`migrate.SkipDone`) and does only what is missing:
+it skips what ply has, and keeps what ply holds as its own (a match made by hand in ply, a resume point
+played in ply since Plex's last view), so a run again never undoes what was done in ply. The watched flag
+is set before the resume point: marking a file watched resets ply's position.
 
 **Phase 0 — prepare.** Verify ply scanned the roots (join coverage report: how many Plex files found a
 ply item). Ensure TMDB key. Copy the Plex DB if DB mode. Build a path→ply-item index from `GET /api/items`

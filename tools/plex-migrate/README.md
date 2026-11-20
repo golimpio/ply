@@ -97,6 +97,24 @@ PLEX_TOKEN=… PLY_TOKEN=… ./plex-migrate -plex-url http://nas:32400 \
 | `-path-map old=new` | Rewrite Plex paths to ply paths (repeatable; longest prefix wins). |
 | `-dry-run` | Preview the plan without writing. Without it, the tool adds and scans the folders, then asks before it migrates. |
 | `-yes` | Apply the plan without asking (for scripts). Without it, an answer other than `y`/`yes`, or no answer, migrates nothing. |
+| `-no-match` | Do not match the titles: no TMDB/TVDB key is needed, and the rest (watch state, the art of titles ply has matched) migrates. |
+| `-audit` | Read-only: list what of Plex's ply does not have yet (see below). |
+
+### Audit
+
+```sh
+./plex-migrate -plex-data "/path/to/Plex Media Server" -ply-data ~/.local/share/ply -audit > audit.txt
+```
+
+It builds the same plan as a migration, then checks each step against a copy of ply's database (nothing
+is written; ply may be running): each title matched to the one Plex's ids name, Plex's chosen pictures
+pinned in their slots, the watched flags and resume points (within 5 s). It prints how many of each were
+checked, are missing and are kept, then every gap grouped by reason (`not matched in ply`, `matched to
+another title in ply: …`, `ply shows another picture, not Plex's`, `watched in Plex, not in ply`, …),
+and the Plex files ply has no item for. **Missing** is what a run without `-audit` brings over. **Kept** is
+what a run leaves as ply has it: a title matched by hand in ply, a resume point from a play in ply since
+Plex's last view, a picture Plex cannot give (its bundle file is gone), a season or episode the matched
+title does not have.
 
 ## Prerequisites
 
@@ -105,10 +123,13 @@ PLEX_TOKEN=… PLY_TOKEN=… ./plex-migrate -plex-url http://nas:32400 \
   It runs `ffprobe -version` first and stops, changing nothing, if ffprobe is missing or cannot start.
 - A **TMDB key** (ply Settings, or `PLY_TMDB_KEY`) for title matching/text; a TVDB key for shows. The tool
   finds them where ply does: `PLY_TMDB_KEY`, `PLY_TVDB_KEY`, `PLY_TVDB_PIN`, then ply's Settings, then the
-  keys built into the binary. Without a key, watch state still migrates, but titles stay unmatched and so
-  does their artwork (the summary counts them under `not matched: no TMDB key`; run again once ply has
-  matched them). A key or PIN the provider refuses stops the migration at the first match, with the fix,
-  instead of failing every title the same way.
+  keys built into the binary. **The keys are tested first**, the way the Test button of ply's Settings
+  does, before any folder is added: TMDB's for the films; for a show, the provider of its first id (TVDB,
+  TMDB, IMDb) that has a key, so a show whose only id is TVDB's (Plex's old TheTVDB agent) needs TVDB's.
+  A key that is missing or refused, a provider out of reach, or lookups switched off stops the tool there,
+  saying which, for how many titles, and how to fix it. `-no-match` goes on without matching: watch state
+  and the art of titles ply has matched still migrate; the rest waits for a run once they are matched. A
+  key refused later, mid-run, stops it at that match too.
 - **API mode:** ply running and already scanned; reachable at `-ply-url`.
 
 ## What migrates / what doesn't
@@ -135,8 +156,13 @@ those, close the gap in `internal/library/nameparse.go` (see `docs/M6-METADATA.m
   leaves the folders added and scanned in ply, and nothing else changed.
 - Never writes into the media folders. Images go to ply's data folder via temp file + rename (never a
   half-written poster), named by their content.
-- Idempotent: re-running re-asserts matches, pins and watch state, and imports the art of titles matched
-  since; an image already there is not written again.
+- A run again does only what is missing: before the prompt it checks each step against ply, as `-audit`
+  does, and skips what ply already has ("already in ply") and what it keeps (a match made by hand in ply,
+  a resume point played in ply since). So it brings over the art of titles matched since, and never undoes
+  what was done in ply. An image already there is not written again.
+- The watched flag goes in before the resume point (marking a file watched resets ply's position), so a
+  file Plex has watched and part-way through again keeps both. A resume point under 30 s of a file not
+  watched is skipped: ply keeps none that early.
 - Secrets via env, never logged or committed.
 
 ## Layout

@@ -10,6 +10,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 
 	"ply/internal/metadata"
+	"ply/internal/store"
 	"ply/tools/plex-migrate/plex"
 )
 
@@ -49,6 +50,9 @@ func (m PathMap) Map(p string) string {
 func normPath(p string) string { return norm.NFC.String(filepath.Clean(p)) }
 
 type OpType string
+
+// opOrder is the order reports list the op types in.
+var opOrder = []OpType{OpMatchMovie, OpMatchShow, OpPoster, OpBackdrop, OpSeasonPoster, OpEpisodeStill, OpProgress, OpWatched}
 
 const (
 	OpMatchMovie   OpType = "match-movie"
@@ -170,11 +174,18 @@ func isArt(t OpType) bool {
 	return t == OpPoster || t == OpBackdrop || t == OpSeasonPoster || t == OpEpisodeStill
 }
 
+func isMatch(t OpType) bool { return t == OpMatchMovie || t == OpMatchShow }
+
 // SkipArt marks the art ops skipped, for why (the API mode cannot write ply's data
 // folder).
-func (p *Plan) SkipArt(why string) {
+func (p *Plan) SkipArt(why string) { p.skip(isArt, why) }
+
+// SkipMatches marks the match ops skipped, for why (-no-match).
+func (p *Plan) SkipMatches(why string) { p.skip(isMatch, why) }
+
+func (p *Plan) skip(of func(OpType) bool, why string) {
 	for i := range p.Ops {
-		if op := &p.Ops[i]; isArt(op.Type) && !op.Skip {
+		if op := &p.Ops[i]; of(op.Type) && !op.Skip {
 			op.Skip, op.Reason = true, why
 		}
 	}
@@ -243,14 +254,34 @@ func (p *Plan) buildShow(show plex.Item, episodes, seasons []plex.Item, join fun
 	}
 }
 
+// watchOps plans the watched flag, then the resume point: marking a file watched
+// sets its position to 0, and a position set after it stays with the watched mark
+// (a second viewing under way, as Plex has it). A resume point before
+// store.NotStartedSec of a file not watched is one ply keeps no row for.
 func (p *Plan) watchOps(ply PlyItem, it plex.Item) {
-	if it.Watch.OffsetMS > 0 {
-		p.Ops = append(p.Ops, Op{Type: OpProgress, Plex: it, PlyID: ply.ID,
-			PositionSec: float64(it.Watch.OffsetMS) / 1000, DurationSec: ply.DurationSec})
-	}
-	if it.Watch.ViewCount > 0 {
+	watched := it.Watch.ViewCount > 0
+	if watched {
 		p.Ops = append(p.Ops, Op{Type: OpWatched, Plex: it, PlyID: ply.ID, Watched: true})
 	}
+	if it.Watch.OffsetMS > 0 {
+		op := Op{Type: OpProgress, Plex: it, PlyID: ply.ID,
+			PositionSec: float64(it.Watch.OffsetMS) / 1000, DurationSec: ply.DurationSec}
+		if op.PositionSec < store.NotStartedSec && !watched {
+			op.Skip, op.Reason = true, fmt.Sprintf("under %d s: ply keeps no resume point that early", store.NotStartedSec)
+		}
+		p.Ops = append(p.Ops, op)
+	}
+}
+
+// Pending is how many ops are not skipped: what Apply would do.
+func (p *Plan) Pending() int {
+	n := 0
+	for _, op := range p.Ops {
+		if !op.Skip {
+			n++
+		}
+	}
+	return n
 }
 
 // Render is the dry-run report: coverage, planned vs skipped ops, unmatched files.
@@ -271,9 +302,8 @@ func (p *Plan) Render() string {
 		}
 		counts[op.Type] = c
 	}
-	order := []OpType{OpMatchMovie, OpMatchShow, OpPoster, OpBackdrop, OpSeasonPoster, OpEpisodeStill, OpProgress, OpWatched}
 	b.WriteString("Operations (planned / skipped):\n")
-	for _, t := range order {
+	for _, t := range opOrder {
 		if c, ok := counts[t]; ok {
 			fmt.Fprintf(&b, "  %-14s %d / %d\n", t, c[0], c[1])
 		}

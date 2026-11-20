@@ -36,12 +36,7 @@ func (s skipped) Error() string { return string(s) }
 // A key or PIN the provider refuses stops it (keyRefusedHint): that is not about
 // one title, and every match after it would fail the same way.
 func Apply(ctx context.Context, p *Plan, src plex.Source, target PlyTarget, prog Progress) error {
-	total := 0
-	for _, op := range p.Ops {
-		if !op.Skip {
-			total++
-		}
-	}
+	total := p.Pending()
 	var errs []error
 	var done, skips int
 	reasons := map[string]int{} // why ops were skipped -> how many
@@ -95,7 +90,7 @@ func Apply(ctx context.Context, p *Plan, src plex.Source, target PlyTarget, prog
 
 // keyRefusedHint is what to do when TMDB or TVDB refuses the key or the PIN.
 const keyRefusedHint = "The provider refused the key or the PIN, so every match would fail the same way. " +
-	"Fix it in ply's Settings (or PLY_TMDB_KEY, PLY_TVDB_KEY and PLY_TVDB_PIN) and run again: a run again is safe."
+	"Fix it in " + keysWhere + " and run again: a run again is safe."
 
 // matchRefs are the ids a match by Plex's external ids tries, one per Ref, in
 // order: a film's TMDB then IMDb id (TVDB has no films); a show's TVDB, TMDB, then

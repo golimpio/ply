@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"ply/internal/config"
+	"ply/internal/store"
 	"ply/tools/plex-migrate/plex"
 )
 
@@ -21,7 +23,7 @@ func TestSetupLocalLibraryNeedsFFprobe(t *testing.T) {
 
 	data := t.TempDir()
 	missing := filepath.Join(t.TempDir(), "ffprobe")
-	_, _, err := SetupLocalLibrary(ctx, data, &fakeSource{}, PathMap{}, missing, nil, Progress{})
+	_, _, err := SetupLocalLibrary(ctx, &fakeSource{}, LocalOptions{DataDir: data, FFprobe: missing})
 	if err == nil || !strings.Contains(err.Error(), missing) || !strings.Contains(err.Error(), "-ffprobe") {
 		t.Fatalf("missing ffprobe: err = %v, want the path and the -ffprobe hint", err)
 	}
@@ -36,7 +38,7 @@ func TestSetupLocalLibraryNeedsFFprobe(t *testing.T) {
 		t.Fatal(err)
 	}
 	data = t.TempDir()
-	_, _, err = SetupLocalLibrary(ctx, data, &fakeSource{}, PathMap{}, ok, nil, Progress{})
+	_, _, err = SetupLocalLibrary(ctx, &fakeSource{}, LocalOptions{DataDir: data, FFprobe: ok})
 	if err == nil || !strings.Contains(err.Error(), "no Plex library folders") {
 		t.Fatalf("working ffprobe: err = %v, want the empty-library error", err)
 	}
@@ -67,7 +69,8 @@ func TestSetupLocalLibraryProgress(t *testing.T) {
 	if err := os.WriteFile(ffprobe, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	src := &fakeSource{libs: []plex.Library{{Kind: plex.Movie, Paths: []string{media}}}}
+	src := &fakeSource{libs: []plex.Library{{Kind: plex.Movie, Paths: []string{media}}},
+		items: []plex.Item{{Kind: plex.Movie, Title: "Heat", IDs: plex.IDs{TMDB: 949}}, {Kind: plex.Movie, Title: "Alien", IDs: plex.IDs{TMDB: 348}}}}
 	data := t.TempDir()
 
 	setup := func() (lines, steps []string) {
@@ -75,7 +78,7 @@ func TestSetupLocalLibraryProgress(t *testing.T) {
 			Say:  func(s string) { lines = append(lines, s) },
 			Step: func(done, total int, what string) { steps = append(steps, fmt.Sprintf("%d/%d %s", done, total, what)) },
 		}
-		st, items, err := SetupLocalLibrary(ctx, data, src, PathMap{}, ffprobe, nil, prog)
+		st, items, err := SetupLocalLibrary(ctx, src, LocalOptions{DataDir: data, FFprobe: ffprobe, NoMatch: true, Prog: prog})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -100,5 +103,24 @@ func TestSetupLocalLibraryProgress(t *testing.T) {
 	lines, _ = setup()
 	if !slices.Contains(lines, "  already in ply  [movies] "+media) {
 		t.Errorf("second run: lines = %q, want the folder already in ply", lines)
+	}
+
+	// Matching on, and no key anywhere: the setup stops before it adds a folder (the
+	// runs above, with -no-match, are the control: they add it).
+	for _, name := range []string{config.TMDBKeyEnv, config.TVDBKeyEnv, config.TVDBPINEnv} {
+		t.Setenv(name, "")
+	}
+	fresh := t.TempDir()
+	_, _, err := SetupLocalLibrary(ctx, src, LocalOptions{DataDir: fresh, FFprobe: ffprobe})
+	if err == nil || !strings.Contains(err.Error(), "TMDB (2 films): no key") {
+		t.Fatalf("no key: err = %v, want the key check's error", err)
+	}
+	st, err := store.Open(filepath.Join(fresh, "ply.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if folders, err := st.Folders(ctx); err != nil || len(folders) != 0 {
+		t.Errorf("no key: folders = %+v, %v; want none added", folders, err)
 	}
 }

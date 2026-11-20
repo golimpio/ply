@@ -29,6 +29,7 @@ import (
 	"syscall"
 
 	"ply/internal/probe"
+	"ply/internal/store"
 	"ply/tools/plex-migrate/migrate"
 	"ply/tools/plex-migrate/plex"
 )
@@ -57,6 +58,8 @@ func run() error {
 		ffprobe   = flag.String("ffprobe", "ffprobe", "ffprobe binary for the local scan")
 		dryRun    = flag.Bool("dry-run", false, "preview the plan without writing anything")
 		yes       = flag.Bool("yes", false, "apply the plan without asking")
+		noMatch   = flag.Bool("no-match", false, "do not match the titles (no TMDB/TVDB key needed); the rest migrates")
+		audit     = flag.Bool("audit", false, "list what of Plex's ply does not have yet (read-only; ply may be running)")
 		maps      stringSlice
 	)
 	flag.Var(&maps, "path-map", "rewrite Plex paths to ply paths, old=new (repeatable)")
@@ -66,7 +69,7 @@ func run() error {
 		return fmt.Errorf("-ply-data is required (the ply data dir)")
 	}
 	// The local mode scans with ffprobe: check it before the Plex database is copied.
-	if *plyURL == "" && !*dryRun {
+	if *plyURL == "" && !*dryRun && !*audit {
 		if err := probe.CheckPrograms(context.Background(), probe.FFprobeProgram(*ffprobe)); err != nil {
 			return err
 		}
@@ -102,14 +105,39 @@ func run() error {
 		return err
 	}
 	j := &job{
-		src: src, pm: pm, plyData: *plyData, ffprobe: *ffprobe, dryRun: *dryRun, yes: *yes,
+		src: src, pm: pm, plyData: *plyData, ffprobe: *ffprobe, dryRun: *dryRun, yes: *yes, noMatch: *noMatch,
 		con: con, in: os.Stdin,
 		log: slog.New(slog.NewTextHandler(con.writer(os.Stderr), &slog.HandlerOptions{Level: slog.LevelWarn})),
 	}
-	if *plyURL != "" {
+	switch {
+	case *audit:
+		return j.runAudit(ctx)
+	case *plyURL != "":
 		return j.runAPI(ctx, *plyURL, *plyToken)
 	}
 	return j.runLocal(ctx)
+}
+
+// runAudit lists what of Plex's ply does not have: it reads copies of both
+// databases and changes nothing.
+func (j *job) runAudit(ctx context.Context) error {
+	j.con.Say("Auditing (read-only): what of Plex's ply does not have yet.")
+	st, plyItems, done, err := migrate.OpenPlySnapshot(ctx, j.plyData)
+	if err != nil {
+		return err
+	}
+	defer done()
+	plan, err := j.plan(ctx, plyItems, nil)
+	if err != nil {
+		return err
+	}
+	report, err := migrate.Audit(ctx, plan, st, j.src, j.progress())
+	if err != nil {
+		return err
+	}
+	j.con.Say(report.Render())
+	j.con.Say("A run without -audit brings over what is missing, and leaves alone what is kept.")
+	return nil
 }
 
 // job is one run of the tool, as the flags set it up.
@@ -120,6 +148,7 @@ type job struct {
 	ffprobe string
 	dryRun  bool
 	yes     bool
+	noMatch bool
 	con     *console
 	in      io.Reader // where the answer to the prompt comes from
 	log     *slog.Logger
@@ -129,14 +158,33 @@ func (j *job) progress() migrate.Progress {
 	return migrate.Progress{Say: j.con.Say, Step: j.con.Step}
 }
 
+// plan builds the migration plan against plyItems, with the matches skipped for
+// -no-match: every mode (local, API, dry run, audit) plans the same way. With st
+// (ply's store) the ops ply already has, or is to keep as it has them, are skipped
+// too (migrate.SkipDone): a run again does only what is missing.
+func (j *job) plan(ctx context.Context, plyItems []migrate.PlyItem, st *store.Store) (*migrate.Plan, error) {
+	p, err := migrate.BuildPlan(ctx, j.src, plyItems, j.pm, j.progress())
+	if err != nil {
+		return nil, err
+	}
+	if j.noMatch {
+		p.SkipMatches("-no-match")
+	}
+	if st != nil {
+		err = migrate.SkipDone(ctx, p, st, j.src, j.progress())
+	}
+	return p, err
+}
+
 // runAPI drives a running ply server: it must already have scanned the media. It
 // migrates matches and watch state; artwork needs the local mode.
 func (j *job) runAPI(ctx context.Context, plyURL, plyToken string) error {
-	plyItems, err := migrate.ReadPlyItems(ctx, j.plyData)
+	st, plyItems, done, err := migrate.OpenPlySnapshot(ctx, j.plyData)
 	if err != nil {
 		return err
 	}
-	plan, err := migrate.BuildPlan(ctx, j.src, plyItems, j.pm, j.progress())
+	defer done()
+	plan, err := j.plan(ctx, plyItems, st)
 	if err != nil {
 		return err
 	}
@@ -155,13 +203,15 @@ func (j *job) runLocal(ctx context.Context) error {
 	if j.dryRun {
 		return j.previewLocal(ctx)
 	}
-	st, plyItems, err := migrate.SetupLocalLibrary(ctx, j.plyData, j.src, j.pm, j.ffprobe, j.log, j.progress())
+	st, plyItems, err := migrate.SetupLocalLibrary(ctx, j.src, migrate.LocalOptions{
+		DataDir: j.plyData, FFprobe: j.ffprobe, PathMap: j.pm, NoMatch: j.noMatch, Log: j.log, Prog: j.progress(),
+	})
 	if err != nil {
 		return err
 	}
 	defer st.Close()
 
-	plan, err := migrate.BuildPlan(ctx, j.src, plyItems, j.pm, j.progress())
+	plan, err := j.plan(ctx, plyItems, st)
 	if err != nil {
 		return err
 	}
@@ -203,13 +253,18 @@ func (j *job) previewLocal(ctx context.Context) error {
 			j.con.Say(fmt.Sprintf("  [%s] %s", migrate.FolderKind(lib), j.pm.Map(p)))
 		}
 	}
-	var plyItems []migrate.PlyItem
+	var (
+		plyItems []migrate.PlyItem
+		st       *store.Store
+	)
 	if _, err := os.Stat(filepath.Join(j.plyData, "ply.db")); err == nil {
-		if plyItems, err = migrate.ReadPlyItems(ctx, j.plyData); err != nil {
+		var done func()
+		if st, plyItems, done, err = migrate.OpenPlySnapshot(ctx, j.plyData); err != nil {
 			return err
 		}
+		defer done()
 	}
-	plan, err := migrate.BuildPlan(ctx, j.src, plyItems, j.pm, j.progress())
+	plan, err := j.plan(ctx, plyItems, st)
 	if err != nil {
 		return err
 	}
