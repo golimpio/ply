@@ -1,8 +1,8 @@
 // Command plex-migrate moves a Plex library into ply: it adds Plex's library
-// folders to ply, scans the media, joins the two by exact file path, writes
-// Plex's chosen artwork as sidecars (which ply serves over TMDB and pins),
-// imports watch state, and matches titles by their IMDb/TMDB ids. Plex is only
-// ever read.
+// folders to ply, scans the media, joins the two by exact file path, matches
+// titles by their TVDB/TMDB/IMDb ids, copies Plex's chosen artwork into ply's data
+// folder (pinned over the provider's; nothing is written next to the media), and
+// imports watch state. Plex is only ever read.
 //
 // Self-contained local mode (the default): give just the two data directories
 // and run it on the machine that holds them — no running ply server needed.
@@ -11,7 +11,8 @@
 //	  -plex-data "$HOME/Library/Application Support/Plex Media Server" \
 //	  -ply-data  "$HOME/Library/Application Support/ply"
 //
-// Add -dry-run to preview the plan without writing. Add -ply-url/-ply-token to
+// It shows the plan and asks before applying it (-yes applies without asking).
+// Add -dry-run to preview without writing anything. Add -ply-url/-ply-token to
 // drive a running ply server over its API instead of the local database.
 package main
 
@@ -19,6 +20,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -26,6 +28,7 @@ import (
 	"strings"
 	"syscall"
 
+	"ply/internal/probe"
 	"ply/tools/plex-migrate/migrate"
 	"ply/tools/plex-migrate/plex"
 )
@@ -53,7 +56,7 @@ func run() error {
 		plyToken  = flag.String("ply-token", os.Getenv("PLY_TOKEN"), "ply API token (or env PLY_TOKEN), with -ply-url")
 		ffprobe   = flag.String("ffprobe", "ffprobe", "ffprobe binary for the local scan")
 		dryRun    = flag.Bool("dry-run", false, "preview the plan without writing anything")
-		force     = flag.Bool("force", false, "overwrite existing sidecars")
+		yes       = flag.Bool("yes", false, "apply the plan without asking")
 		maps      stringSlice
 	)
 	flag.Var(&maps, "path-map", "rewrite Plex paths to ply paths, old=new (repeatable)")
@@ -62,11 +65,20 @@ func run() error {
 	if *plyData == "" {
 		return fmt.Errorf("-ply-data is required (the ply data dir)")
 	}
+	// The local mode scans with ffprobe: check it before the Plex database is copied.
+	if *plyURL == "" && !*dryRun {
+		if err := probe.CheckPrograms(context.Background(), probe.FFprobeProgram(*ffprobe)); err != nil {
+			return err
+		}
+	}
+	con := newConsole(os.Stdout, os.Stderr)
+	defer con.finish() // before main prints an error
 	var src plex.Source
 	switch {
 	case *plexData != "" && *plexURL != "":
 		return fmt.Errorf("give either -plex-data (DB mode) or -plex-url (API mode), not both")
 	case *plexData != "":
+		con.Say("Reading the Plex database…")
 		s, err := plex.OpenDB(context.Background(), *plexData, *account)
 		if err != nil {
 			return err
@@ -84,95 +96,125 @@ func run() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
 
 	pm, err := migrate.ParsePathMap(maps)
 	if err != nil {
 		return err
 	}
-
-	if *plyURL != "" {
-		return runAPI(ctx, src, pm, *plyData, *plyURL, *plyToken, *dryRun, *force)
+	j := &job{
+		src: src, pm: pm, plyData: *plyData, ffprobe: *ffprobe, dryRun: *dryRun, yes: *yes,
+		con: con, in: os.Stdin,
+		log: slog.New(slog.NewTextHandler(con.writer(os.Stderr), &slog.HandlerOptions{Level: slog.LevelWarn})),
 	}
-	return runLocal(ctx, src, pm, *plyData, *ffprobe, *dryRun, *force, log)
+	if *plyURL != "" {
+		return j.runAPI(ctx, *plyURL, *plyToken)
+	}
+	return j.runLocal(ctx)
 }
 
-// runAPI drives a running ply server: it must already have scanned the media.
-func runAPI(ctx context.Context, src plex.Source, pm migrate.PathMap, plyData, plyURL, plyToken string, dryRun, force bool) error {
-	plyItems, err := migrate.ReadPlyItems(ctx, plyData)
+// job is one run of the tool, as the flags set it up.
+type job struct {
+	src     plex.Source
+	pm      migrate.PathMap
+	plyData string
+	ffprobe string
+	dryRun  bool
+	yes     bool
+	con     *console
+	in      io.Reader // where the answer to the prompt comes from
+	log     *slog.Logger
+}
+
+func (j *job) progress() migrate.Progress {
+	return migrate.Progress{Say: j.con.Say, Step: j.con.Step}
+}
+
+// runAPI drives a running ply server: it must already have scanned the media. It
+// migrates matches and watch state; artwork needs the local mode.
+func (j *job) runAPI(ctx context.Context, plyURL, plyToken string) error {
+	plyItems, err := migrate.ReadPlyItems(ctx, j.plyData)
 	if err != nil {
 		return err
 	}
-	plan, err := migrate.BuildPlan(ctx, src, plyItems, pm, force)
+	plan, err := migrate.BuildPlan(ctx, j.src, plyItems, j.pm, j.progress())
 	if err != nil {
 		return err
 	}
-	fmt.Print(plan.Render())
-	if dryRun {
-		fmt.Println("\nDry run. Re-run without -dry-run to write.")
+	plan.SkipArt(migrate.ArtNeedsLocal)
+	if j.dryRun {
+		j.con.Say(plan.Render())
+		j.con.Say("Dry run. Re-run without -dry-run to write.")
 		return nil
 	}
-	fmt.Println("\nApplying…")
-	client := migrate.NewPlyClient(plyURL, plyToken)
-	if err := migrate.Apply(ctx, plan, src, client, force, func(s string) { fmt.Println(s) }); err != nil {
-		return err
-	}
-	fmt.Println("Done.")
-	return nil
+	return j.apply(ctx, plan, migrate.NewPlyClient(plyURL, plyToken), "Nothing migrated.")
 }
 
 // runLocal is self-contained: it adds Plex's library folders to ply, scans the
-// media in process, then migrates artwork, watch state and matches.
-func runLocal(ctx context.Context, src plex.Source, pm migrate.PathMap, plyData, ffprobe string, dryRun, force bool, log *slog.Logger) error {
-	if dryRun {
-		libs, err := src.Libraries(ctx)
-		if err != nil {
-			return err
-		}
-		fmt.Println("Plex library folders that would be added to ply:")
-		for _, lib := range libs {
-			kind := "movies"
-			if lib.Kind == plex.Show {
-				kind = "shows"
-			}
-			for _, p := range lib.Paths {
-				fmt.Printf("  [%s] %s\n", kind, pm.Map(p))
-			}
-		}
-		var plyItems []migrate.PlyItem
-		if _, err := os.Stat(filepath.Join(plyData, "ply.db")); err == nil {
-			if plyItems, err = migrate.ReadPlyItems(ctx, plyData); err != nil {
-				return err
-			}
-		}
-		plan, err := migrate.BuildPlan(ctx, src, plyItems, pm, force)
-		if err != nil {
-			return err
-		}
-		fmt.Println()
-		fmt.Print(plan.Render())
-		fmt.Println("\nDry run. Re-run without -dry-run to add the folders, scan and migrate.")
-		return nil
+// media in process, then migrates matches, artwork and watch state.
+func (j *job) runLocal(ctx context.Context) error {
+	if j.dryRun {
+		return j.previewLocal(ctx)
 	}
-
-	fmt.Println("Adding Plex library folders to ply and scanning the media (this can take a while)…")
-	st, plyItems, err := migrate.SetupLocalLibrary(ctx, plyData, src, pm, ffprobe, log)
+	st, plyItems, err := migrate.SetupLocalLibrary(ctx, j.plyData, j.src, j.pm, j.ffprobe, j.log, j.progress())
 	if err != nil {
 		return err
 	}
 	defer st.Close()
 
-	plan, err := migrate.BuildPlan(ctx, src, plyItems, pm, force)
+	plan, err := migrate.BuildPlan(ctx, j.src, plyItems, j.pm, j.progress())
 	if err != nil {
 		return err
 	}
-	fmt.Print(plan.Render())
-	fmt.Println("\nApplying…")
-	target := migrate.NewLocalTarget(st, log)
+	target := migrate.NewLocalTarget(st, j.plyData, j.log)
 	defer target.Close()
-	if err := migrate.Apply(ctx, plan, src, target, force, func(s string) { fmt.Println(s) }); err != nil {
+	return j.apply(ctx, plan, target,
+		"Nothing migrated. The folders stay added and scanned in ply; run again to migrate.")
+}
+
+// apply shows the plan, asks before it changes anything (unless -yes), and
+// applies it. declined is what it says when the answer is no.
+func (j *job) apply(ctx context.Context, plan *migrate.Plan, target migrate.PlyTarget, declined string) error {
+	j.con.Say(plan.Render())
+	if !j.yes && !j.con.confirm(ctx, j.in, "Apply this migration?") {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		j.con.Say(declined)
+		return nil
+	}
+	j.con.Say("Migrating…")
+	if err := migrate.Apply(ctx, plan, j.src, target, j.progress()); err != nil {
 		return err
 	}
-	fmt.Println("Done. Start ply to browse the migrated library.")
+	j.con.Say("Done. Start ply to browse the migrated library.")
+	return nil
+}
+
+// previewLocal is the local mode's dry run: the folders it would add and the
+// plan against what ply has indexed so far. Nothing is written.
+func (j *job) previewLocal(ctx context.Context) error {
+	libs, err := j.src.Libraries(ctx)
+	if err != nil {
+		return err
+	}
+	j.con.Say("Plex library folders that would be added to ply:")
+	for _, lib := range libs {
+		for _, p := range lib.Paths {
+			j.con.Say(fmt.Sprintf("  [%s] %s", migrate.FolderKind(lib), j.pm.Map(p)))
+		}
+	}
+	var plyItems []migrate.PlyItem
+	if _, err := os.Stat(filepath.Join(j.plyData, "ply.db")); err == nil {
+		if plyItems, err = migrate.ReadPlyItems(ctx, j.plyData); err != nil {
+			return err
+		}
+	}
+	plan, err := migrate.BuildPlan(ctx, j.src, plyItems, j.pm, j.progress())
+	if err != nil {
+		return err
+	}
+	j.con.Say("")
+	j.con.Say(plan.Render())
+	j.con.Say("Dry run. Re-run without -dry-run to add the folders, scan and migrate.")
 	return nil
 }

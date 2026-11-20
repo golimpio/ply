@@ -140,7 +140,9 @@ func (s *APISource) Items(ctx context.Context) ([]Item, error) {
 			types = []string{"2", "3", "4"} // show, season, episode
 		}
 		for _, typ := range types {
-			q := url.Values{"type": {typ}}
+			// includeGuids: without it a listing has no Guid array, and a new-agent
+			// item's guid (plex://…) carries no external id.
+			q := url.Values{"type": {typ}, "includeGuids": {"1"}}
 			c, err := s.getJSON(ctx, "/library/sections/"+lib.Key+"/all", q)
 			if err != nil {
 				return nil, err

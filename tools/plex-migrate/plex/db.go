@@ -3,8 +3,10 @@ package plex
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -269,29 +271,13 @@ func (s *DBSource) Items(ctx context.Context) ([]Item, error) {
 		}
 	}
 
-	guids := map[string][]string{}
-	if s.hasTable(ctx, "guids") {
-		gr, err := s.rowsAsMaps(ctx, `SELECT metadata_item_id, guid FROM guids`)
-		if err == nil {
-			for _, g := range gr {
-				guids[g["metadata_item_id"]] = append(guids[g["metadata_item_id"]], g["guid"])
-			}
-		}
+	guids, err := s.externalIDs(ctx)
+	if err != nil {
+		return nil, err
 	}
-
-	watch := map[string]Watch{}
-	if s.hasTable(ctx, "metadata_item_views") {
-		wr, err := s.rowsAsMaps(ctx, `SELECT * FROM metadata_item_views WHERE account_id=?`, s.account)
-		if err == nil {
-			for _, w := range wr {
-				watch[w["metadata_item_id"]] = Watch{
-					OffsetMS:   atoi64(w["view_offset"]),
-					ViewCount:  atoi64(w["view_count"]),
-					LastViewed: atoi64(w["last_viewed_at"]),
-					UserRating: atof(w["rating"]),
-				}
-			}
-		}
+	watch, err := s.watchState(ctx)
+	if err != nil {
+		return nil, err
 	}
 
 	var out []Item
@@ -312,15 +298,18 @@ func (s *DBSource) Items(ctx context.Context) ([]Item, error) {
 			PosterURL: firstNonEmpty(m["user_thumb_url"], m["thumb_url"]),
 			ArtURL:    firstNonEmpty(m["user_art_url"], m["art_url"]),
 			Custom:    m["user_thumb_url"] != "",
-			Watch:     watch[m["id"]],
+			Watch:     watch[m["guid"]],
 		}
+		// A season's and an episode's images are in their show's bundle.
 		switch kind {
 		case Season:
-			it.Show = titleOf(byID, m["parent_id"])
+			show := byID[m["parent_id"]]
+			it.Show, it.Hash = show["title"], show["hash"]
 			it.Season = atoi(m["index"])
 		case Episode:
 			season := byID[m["parent_id"]]
-			it.Show = titleOf(byID, season["parent_id"])
+			show := byID[season["parent_id"]]
+			it.Show, it.Hash = show["title"], show["hash"]
 			it.Season = atoi(season["index"])
 			it.Episode = atoi(m["index"])
 		}
@@ -335,11 +324,53 @@ func (s *DBSource) Items(ctx context.Context) ([]Item, error) {
 	return out, nil
 }
 
-func titleOf(byID map[string]map[string]string, id string) string {
-	if m, ok := byID[id]; ok {
-		return m["title"]
+// tagTypeExternalID is the tags.tag_type of an item's external ids under the new
+// Plex agents ("imdb://tt0133093", "tmdb://603", "tvdb://81189"; the API's Guid
+// array); taggings links them to their items. Their guid is plex://… and has none.
+const tagTypeExternalID = 314
+
+// externalIDs returns each item's external id tags, by metadata item id.
+func (s *DBSource) externalIDs(ctx context.Context) (map[string][]string, error) {
+	out := map[string][]string{}
+	if !s.hasTable(ctx, "tags") || !s.hasTable(ctx, "taggings") {
+		return out, nil
 	}
-	return ""
+	rows, err := s.rowsAsMaps(ctx, `SELECT tg.metadata_item_id AS id, t.tag AS tag
+		FROM taggings tg JOIN tags t ON t.id = tg.tag_id WHERE t.tag_type = ?`, tagTypeExternalID)
+	if err != nil {
+		return nil, fmt.Errorf("external ids: %w", err)
+	}
+	for _, r := range rows {
+		out[r["id"]] = append(out[r["id"]], r["tag"])
+	}
+	return out, nil
+}
+
+// watchState returns the account's view state by item guid (metadata_items.guid):
+// metadata_item_settings holds it. metadata_item_views is the play history, a row
+// per play with no resume position, so it is not read.
+func (s *DBSource) watchState(ctx context.Context) (map[string]Watch, error) {
+	out := map[string]Watch{}
+	if !s.hasTable(ctx, "metadata_item_settings") {
+		return out, nil
+	}
+	rows, err := s.rowsAsMaps(ctx, `SELECT guid, view_offset, view_count, last_viewed_at, rating
+		FROM metadata_item_settings WHERE account_id = ?`, s.account)
+	if err != nil {
+		return nil, fmt.Errorf("watch state: %w", err)
+	}
+	for _, r := range rows {
+		if r["guid"] == "" {
+			continue
+		}
+		out[r["guid"]] = Watch{
+			OffsetMS:   atoi64(r["view_offset"]),
+			ViewCount:  atoi64(r["view_count"]),
+			LastViewed: atoi64(r["last_viewed_at"]),
+			UserRating: atof(r["rating"]),
+		}
+	}
+	return out, nil
 }
 
 func firstNonEmpty(vals ...string) string {
@@ -351,53 +382,55 @@ func firstNonEmpty(vals ...string) string {
 	return ""
 }
 
-// Art resolves the item's bundle and reads the selected image: an uploaded
-// poster (the user's pick) is preferred, else a downloaded candidate. This is
-// approximate when several candidates exist; the API source is exact.
+// Art reads the image Plex selected for slot ("poster" or "art"): the file its
+// URL (user_thumb_url / user_art_url) names, in the Plex data folder.
 func (s *DBSource) Art(ctx context.Context, it Item, slot string) ([]byte, error) {
-	if it.Hash == "" || len(it.Hash) < 2 {
+	u := it.PosterURL
+	if slot == "art" {
+		u = it.ArtURL
+	}
+	path, ok := s.imagePath(it, u)
+	if !ok {
 		return nil, ErrNoArt
+	}
+	b, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, ErrNoArt
+	}
+	return b, err
+}
+
+// imagePath maps an image URL as the Plex database holds it to its file:
+//
+//   - metadata://<rest>: an image of the agent's, <bundle>/Contents/_combined/<rest>
+//   - upload://<rest>: one the user uploaded, <bundle>/Uploads/<rest>
+//   - media://<rest>: a thumbnail Plex made from the video, Media/localhost/<rest>
+//
+// The bundle is the item's own, or its show's for a season or an episode (Items
+// gives them the show's hash). Anything else (an http address, a path that would
+// leave its folder) is not read.
+func (s *DBSource) imagePath(it Item, u string) (string, bool) {
+	scheme, rest, ok := strings.Cut(u, "://")
+	if !ok || !filepath.IsLocal(filepath.FromSlash(rest)) {
+		return "", false
+	}
+	rest = filepath.FromSlash(rest)
+	if scheme == "media" {
+		return filepath.Join(s.dataDir, "Media", "localhost", rest), true
+	}
+	if len(it.Hash) < 2 {
+		return "", false
 	}
 	sub := "TV Shows"
 	if it.Kind == Movie {
 		sub = "Movies"
 	}
 	bundle := filepath.Join(s.dataDir, "Metadata", sub, it.Hash[:1], it.Hash[1:]+".bundle")
-	dir := "posters"
-	if slot == "art" {
-		dir = "art"
+	switch scheme {
+	case "metadata":
+		return filepath.Join(bundle, "Contents", "_combined", rest), true
+	case "upload":
+		return filepath.Join(bundle, "Uploads", rest), true
 	}
-	for _, d := range []string{
-		filepath.Join(bundle, "Uploads", dir),
-		filepath.Join(bundle, "Contents", "_combined", dir),
-		filepath.Join(bundle, "Contents", "_stored", dir),
-	} {
-		if f := newestFile(d); f != "" {
-			return os.ReadFile(f)
-		}
-	}
-	return nil, ErrNoArt
-}
-
-// newestFile returns the most recently modified regular file in dir, "" if none.
-func newestFile(dir string) string {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return ""
-	}
-	var best string
-	var bestTime int64
-	for _, e := range entries {
-		if e.IsDir() {
-			continue
-		}
-		fi, err := e.Info()
-		if err != nil || !fi.Mode().IsRegular() {
-			continue
-		}
-		if t := fi.ModTime().UnixNano(); best == "" || t > bestTime {
-			best, bestTime = filepath.Join(dir, e.Name()), t
-		}
-	}
-	return best
+	return "", false
 }

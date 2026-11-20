@@ -10,15 +10,9 @@ import (
 	"ply/internal/metadata"
 )
 
-// The write targets mirror the names internal/metadata/localart.go reads, so a
-// sidecar this tool writes is exactly what ply serves (local beats TMDB, pinned).
-// Movies use the per-file "<base>-poster" form, which works whether or not the
-// folder holds one film; shows/seasons use the folder-level names.
-
-func baseName(path string) string {
-	b := filepath.Base(path)
-	return strings.TrimSuffix(b, filepath.Ext(b))
-}
+// The tool writes no sidecars: it only looks for the ones already next to the
+// media, which ply shows over any other picture (so migrating Plex's would change
+// nothing there).
 
 func dirNames(dir string) []string {
 	entries, err := os.ReadDir(dir)
@@ -30,26 +24,6 @@ func dirNames(dir string) []string {
 		names = append(names, e.Name())
 	}
 	return names
-}
-
-func moviePosterTarget(path string) string {
-	return filepath.Join(filepath.Dir(path), baseName(path)+"-poster.jpg")
-}
-func movieBackdropTarget(path string) string {
-	return filepath.Join(filepath.Dir(path), baseName(path)+"-fanart.jpg")
-}
-func episodeStillTarget(path string) string {
-	return filepath.Join(filepath.Dir(path), baseName(path)+"-thumb.jpg")
-}
-func showPosterTarget(showFolder string) string {
-	return filepath.Join(showFolder, "poster.jpg")
-}
-func seasonPosterTarget(showFolder string, season int) string {
-	name := "season-specials-poster.jpg"
-	if season > 0 {
-		name = "season" + pad2(season) + "-poster.jpg"
-	}
-	return filepath.Join(showFolder, name)
 }
 
 func pad2(n int) string {
@@ -91,6 +65,9 @@ func hasEpisodeStill(path string) bool {
 }
 func hasShowPoster(showFolder string) bool {
 	return metadata.ShowLocal(showFolder, dirNames(showFolder)).Poster != ""
+}
+func hasShowBackdrop(showFolder string) bool {
+	return metadata.ShowLocal(showFolder, dirNames(showFolder)).Backdrop != ""
 }
 func hasSeasonPoster(showFolder string, season int) bool {
 	if metadata.SeasonPoster(showFolder, dirNames(showFolder), season) != "" {

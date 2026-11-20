@@ -141,7 +141,7 @@ func NewScanner(ctx context.Context, st *store.Store, p Prober, roots []string, 
 func (s *Scanner) SetSettle(d time.Duration) { s.settle = d }
 
 // SetPace sets the function a pass calls before it probes each file (done of
-// total files so far) and every pacePerDirs directories of a walk (0, 0). It
+// total files so far) and every PacePerDirs directories of a walk (0, 0). It
 // blocks while the machine is needed for something more important (playback,
 // browsing: the tier governor) and reports progress; an error, which only the
 // end of ctx should cause, stops the pass as a cancellation would. nil (the
@@ -152,9 +152,9 @@ func (s *Scanner) SetPace(fn func(ctx context.Context, done, total int) error) {
 	s.hookMu.Unlock()
 }
 
-// pacePerDirs is how many directories a walk reads between two calls of the pace
+// PacePerDirs is how many directories a walk reads between two calls of the pace
 // function: reading a directory of a network share is cheap, but a library has thousands.
-const pacePerDirs = 100
+const PacePerDirs = 100
 
 func (s *Scanner) paced(ctx context.Context, done, total int) error {
 	s.hookMu.Lock()
@@ -770,7 +770,7 @@ func (p *pass) walk(ctx context.Context, dir string, recursive bool, claimant fu
 			if !recursive {
 				return fs.SkipDir
 			}
-			if dirs++; dirs%pacePerDirs == 0 {
+			if dirs++; dirs%PacePerDirs == 0 {
 				if err := p.s.paced(ctx, 0, 0); err != nil {
 					return err
 				}

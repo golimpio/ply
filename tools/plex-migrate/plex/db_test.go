@@ -8,8 +8,11 @@ import (
 	"testing"
 )
 
-// fixtureDB builds a minimal Plex database (and one artwork bundle) under a temp
-// data dir, shaped like the real schema, and returns the data dir.
+// fixtureDB builds a small Plex database on the real schema (testdata/plex-schema.sql,
+// dumped from a live server) plus one artwork bundle, under a temp data dir, and
+// returns the data dir. The rows are shaped like a real library's: new-agent
+// plex:// guids with their external ids as tag_type 314 tags, watch state in
+// metadata_item_settings by guid.
 func fixtureDB(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -22,46 +25,49 @@ func fixtureDB(t *testing.T) string {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	for _, q := range []string{
-		`CREATE TABLE library_sections (id INTEGER PRIMARY KEY, name TEXT, agent TEXT)`,
-		`CREATE TABLE section_locations (library_section_id INTEGER, root_path TEXT)`,
-		`CREATE TABLE metadata_items (id INTEGER PRIMARY KEY, library_section_id INTEGER, parent_id INTEGER,
-			"index" INTEGER, type INTEGER, guid TEXT, hash TEXT, title TEXT, year INTEGER,
-			thumb_url TEXT, art_url TEXT, user_thumb_url TEXT, user_art_url TEXT, user_fields TEXT)`,
-		`CREATE TABLE media_items (id INTEGER PRIMARY KEY, metadata_item_id INTEGER)`,
-		`CREATE TABLE media_parts (id INTEGER PRIMARY KEY, media_item_id INTEGER, file TEXT)`,
-		`CREATE TABLE guids (metadata_item_id INTEGER, guid TEXT)`,
-		`CREATE TABLE metadata_item_views (account_id INTEGER, metadata_item_id INTEGER,
-			view_offset INTEGER, view_count INTEGER, last_viewed_at INTEGER, rating REAL)`,
-	} {
-		if _, err := db.Exec(q); err != nil {
-			t.Fatalf("schema: %v", err)
-		}
+	schema, err := os.ReadFile(filepath.Join("testdata", "plex-schema.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(string(schema)); err != nil {
+		t.Fatalf("schema: %v", err)
 	}
 	exec := func(q string, args ...any) {
 		if _, err := db.Exec(q, args...); err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
-	exec(`INSERT INTO library_sections VALUES (1,'Movies','com.plexapp.agents.imdb'),(2,'TV','com.plexapp.agents.thetvdb')`)
-	exec(`INSERT INTO section_locations VALUES (1,'/media/Movies'),(2,'/media/TV')`)
-	// movie 10: legacy imdb guid, default poster, watched partway.
-	exec(`INSERT INTO metadata_items (id,library_section_id,type,guid,hash,title,year,thumb_url)
-		VALUES (10,1,1,'com.plexapp.agents.imdb://tt0107302?lang=en','ffffffffffffffffffffffffffffffffffffffff','Kalifornia',1993,'/library/metadata/10/thumb/1')`)
-	// movie 11: a custom (uploaded) poster, with a bundle on disk.
-	exec(`INSERT INTO metadata_items (id,library_section_id,type,guid,hash,title,year,user_thumb_url)
-		VALUES (11,1,1,'com.plexapp.agents.themoviedb://603?lang=en','a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0','The Matrix',1999,'/library/metadata/11/thumb/9')`)
-	// show 20 (new agent), season 21, episode 22.
-	exec(`INSERT INTO metadata_items (id,library_section_id,type,guid,title,year) VALUES (20,2,2,'plex://show/abc','Breaking Bad',2008)`)
-	exec(`INSERT INTO metadata_items (id,library_section_id,parent_id,"index",type,title) VALUES (21,2,20,1,3,'Season 1')`)
-	exec(`INSERT INTO metadata_items (id,library_section_id,parent_id,"index",type,guid,title,thumb_url)
-		VALUES (22,2,21,1,4,'plex://episode/def','Pilot','/library/metadata/22/thumb/1')`)
-	exec(`INSERT INTO media_items VALUES (100,10),(101,11),(102,22)`)
-	exec(`INSERT INTO media_parts VALUES (1000,100,'/media/Movies/Kalifornia (1993).mkv'),
+	exec(`INSERT INTO library_sections (id,name,section_type,agent) VALUES
+		(1,'Films',1,'tv.plex.agents.movie'),(2,'Series',2,'tv.plex.agents.series')`)
+	exec(`INSERT INTO section_locations (id,library_section_id,root_path) VALUES (1,1,'/media/Movies'),(2,2,'/media/TV')`)
+	// movie 10: a legacy agent guid (the id is in the guid itself), watched partway.
+	exec(`INSERT INTO metadata_items (id,library_section_id,metadata_type,guid,hash,title,year,user_thumb_url)
+		VALUES (10,1,1,'com.plexapp.agents.imdb://tt0107302?lang=en','ffffffffffffffffffffffffffffffffffffffff','Kalifornia',1993,'metadata://posters/x')`)
+	// movie 11: the new agent (plex:// guid, ids in tags), an uploaded poster with a bundle on disk.
+	exec(`INSERT INTO metadata_items (id,library_section_id,metadata_type,guid,hash,title,year,user_thumb_url)
+		VALUES (11,1,1,'plex://movie/5d776825880197001ec967c8','a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0','The Matrix',1999,'upload://posters/custom')`)
+	// show 20, season 21, episode 22.
+	exec(`INSERT INTO metadata_items (id,library_section_id,metadata_type,guid,hash,title,year)
+		VALUES (20,2,2,'plex://show/abc','b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0','Breaking Bad',2008)`)
+	exec(`INSERT INTO metadata_items (id,library_section_id,parent_id,"index",metadata_type,guid,title) VALUES (21,2,20,1,3,'plex://season/s1','Season 1')`)
+	exec(`INSERT INTO metadata_items (id,library_section_id,parent_id,"index",metadata_type,guid,title,user_thumb_url)
+		VALUES (22,2,21,1,4,'plex://episode/def','Pilot','metadata://posters/y')`)
+	exec(`INSERT INTO media_items (id,metadata_item_id) VALUES (100,10),(101,11),(102,22)`)
+	exec(`INSERT INTO media_parts (id,media_item_id,file) VALUES (1000,100,'/media/Movies/Kalifornia (1993).mkv'),
 		(1001,101,'/media/Movies/The Matrix (1999).mkv'),
 		(1002,102,'/media/TV/Breaking Bad/Season 01/Breaking Bad S01E01.mkv')`)
-	exec(`INSERT INTO guids VALUES (20,'tmdb://1396'),(20,'tvdb://81189'),(22,'imdb://tt0959621')`)
-	exec(`INSERT INTO metadata_item_views VALUES (1,10,60000,1,1700000000,8.0),(1,22,0,1,1700000001,0)`)
+	// External ids are tag_type 314; tag 7 is a genre (tag_type 1) that only looks like one.
+	exec(`INSERT INTO tags (id,tag,tag_type) VALUES (1,'tmdb://603',314),(2,'imdb://tt0133093',314),
+		(3,'tmdb://1396',314),(4,'tvdb://81189',314),(5,'imdb://tt0959621',314),(7,'tmdb://999',1)`)
+	exec(`INSERT INTO taggings (metadata_item_id,tag_id) VALUES (11,1),(11,2),(20,3),(20,4),(22,5),(10,7)`)
+	// Watch state is per account and keyed by guid; account 2's row must be ignored.
+	exec(`INSERT INTO metadata_item_settings (account_id,guid,rating,view_offset,view_count,last_viewed_at) VALUES
+		(1,'com.plexapp.agents.imdb://tt0107302?lang=en',8.0,60000,1,1700000000),
+		(1,'plex://episode/def',NULL,0,1,1700000001),
+		(2,'plex://movie/5d776825880197001ec967c8',NULL,30000,3,1700000002)`)
+	// The play history: a row for movie 11 there is not watch state.
+	exec(`INSERT INTO metadata_item_views (account_id,guid,metadata_type,title,viewed_at)
+		VALUES (1,'plex://movie/5d776825880197001ec967c8',1,'The Matrix',1700000003)`)
 
 	// The custom poster bundle for movie 11: Uploads/posters/<file>.
 	bundle := filepath.Join(dir, "Metadata", "Movies", "a", "1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0.bundle", "Uploads", "posters")
@@ -111,8 +117,19 @@ func TestDBItems(t *testing.T) {
 	if movie.Watch.OffsetMS != 60000 || movie.Watch.ViewCount != 1 || movie.Watch.LastViewed != 1700000000 || movie.Watch.UserRating != 8 {
 		t.Errorf("movie watch = %+v", movie.Watch)
 	}
-	if movie.Custom {
-		t.Error("movie 10 has no custom poster")
+	if movie.IDs.TMDB != 0 {
+		t.Errorf("a genre tag was read as a TMDB id: %+v", movie.IDs)
+	}
+
+	// The new agent's ids come from the tag_type 314 tags.
+	matrix, ok := itemByKey(items, "11")
+	if !ok || matrix.IDs.TMDB != 603 || matrix.IDs.IMDb != "tt0133093" {
+		t.Fatalf("movie 11 = %+v (ok=%v)", matrix, ok)
+	}
+	// Another account's state and the play history are not this account's watch
+	// state (positive control: movie 10's row was read above).
+	if matrix.Watch != (Watch{}) {
+		t.Errorf("movie 11 watch = %+v, want none", matrix.Watch)
 	}
 
 	show, ok := itemByKey(items, "20")
@@ -129,6 +146,9 @@ func TestDBItems(t *testing.T) {
 	}
 	if len(ep.Files) != 1 || ep.Files[0] != "/media/TV/Breaking Bad/Season 01/Breaking Bad S01E01.mkv" {
 		t.Errorf("episode files = %v", ep.Files)
+	}
+	if ep.Watch.ViewCount != 1 || ep.Watch.OffsetMS != 0 {
+		t.Errorf("episode watch = %+v, want watched", ep.Watch)
 	}
 }
 
@@ -158,29 +178,75 @@ func TestDBLibraries(t *testing.T) {
 	}
 }
 
+// writeArt puts an image file under the Plex data dir.
+func writeArt(t *testing.T, dir string, rel string, b []byte) {
+	t.Helper()
+	p := filepath.Join(dir, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Art reads the very file the selection's URL names (verified on a real server):
+// metadata:// in the bundle's Contents/_combined, upload:// in its Uploads, media://
+// under Media/localhost; a season's and an episode's in their show's bundle.
 func TestDBArt(t *testing.T) {
 	dir := fixtureDB(t)
+	// movie 10 is metadata://posters/x; a newer candidate beside it is not the pick.
+	writeArt(t, dir, "Metadata/Movies/f/fffffffffffffffffffffffffffffffffffffff.bundle/Contents/_combined/posters/x", []byte("selected"))
+	writeArt(t, dir, "Metadata/Movies/f/fffffffffffffffffffffffffffffffffffffff.bundle/Contents/_combined/posters/z", []byte("newer"))
+	// episode 22 is metadata://posters/y, in show 20's bundle.
+	writeArt(t, dir, "Metadata/TV Shows/b/0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0.bundle/Contents/_combined/posters/y", []byte("still"))
+	writeArt(t, dir, "Media/localhost/a/bcd.bundle/Contents/Thumbnails/thumb1.jpg", []byte("frame"))
 	s, err := OpenDB(context.Background(), dir, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()
 	items, _ := s.Items(context.Background())
-	custom, _ := itemByKey(items, "11")
-	if !custom.Custom {
-		t.Fatal("movie 11 should be a custom poster")
+	art := func(it Item, slot string) string {
+		t.Helper()
+		b, err := s.Art(context.Background(), it, slot)
+		if err != nil {
+			t.Fatalf("%s %s art: %v", it.RatingKey, slot, err)
+		}
+		return string(b)
 	}
-	b, err := s.Art(context.Background(), custom, "poster")
-	if err != nil {
-		t.Fatalf("custom art: %v", err)
+	if m, _ := itemByKey(items, "10"); art(m, "poster") != "selected" {
+		t.Error("movie 10: not the selected poster")
 	}
-	if len(b) < 4 || b[0] != 0xFF || b[1] != 0xD8 {
-		t.Errorf("art bytes = %v, want the uploaded JPEG", b)
+	if m, _ := itemByKey(items, "11"); art(m, "poster") != "\xFF\xD8\xFF\xE0post" {
+		t.Error("movie 11: not the uploaded poster")
 	}
-	// A movie with no bundle has no art (positive control: movie 11 did).
-	plain, _ := itemByKey(items, "10")
-	if _, err := s.Art(context.Background(), plain, "poster"); err != ErrNoArt {
-		t.Errorf("movie 10 art = %v, want ErrNoArt", err)
+	ep, _ := itemByKey(items, "22")
+	if show, _ := itemByKey(items, "20"); ep.Hash != show.Hash || show.Hash == "" {
+		t.Errorf("episode bundle = %q, want the show's %q", ep.Hash, show.Hash)
+	}
+	if art(ep, "poster") != "still" {
+		t.Error("episode 22: not its still")
+	}
+	if art(Item{Kind: Episode, PosterURL: "media://a/bcd.bundle/Contents/Thumbnails/thumb1.jpg"}, "poster") != "frame" {
+		t.Error("media:// thumbnail not read")
+	}
+	// Not read (positive controls above): no selection, a file that is not there, an
+	// address on the web, a path that would leave the bundle.
+	m10, _ := itemByKey(items, "10")
+	for name, it := range map[string]Item{
+		"no backdrop":  m10,
+		"missing file": {Kind: Movie, Hash: m10.Hash, PosterURL: "metadata://posters/gone"},
+		"https":        {Kind: Episode, Hash: m10.Hash, PosterURL: "https://images.plex.tv/photo?url=x"},
+		"escape":       {Kind: Movie, Hash: m10.Hash, PosterURL: "upload://../../../../../Plug-in Support/Databases/com.plexapp.plugins.library.db"},
+	} {
+		slot := "poster"
+		if name == "no backdrop" {
+			slot = "art"
+		}
+		if _, err := s.Art(context.Background(), it, slot); err != ErrNoArt {
+			t.Errorf("%s: %v, want ErrNoArt", name, err)
+		}
 	}
 }
 

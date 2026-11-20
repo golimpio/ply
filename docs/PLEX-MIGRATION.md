@@ -21,16 +21,19 @@ Plex labels/collections beyond what TMDB gives (see "What does not map"). These 
    file (`media_parts.file`, or `Media[].Part[].file` in the API). ply indexes the same files
    (`items.path`, UNIQUE). The file→item link is exact; no guessing. Title matching is only needed
    to attach *metadata* (TMDB id), and Plex already carries the external ids.
-2. **Artwork migrates as sidecars, and sidecars win.** Write Plex's *selected* poster/backdrop as a
-   file next to the media (`poster.jpg`, `season01-poster.jpg`, …). ply serves local art over TMDB
-   (`pickArt`) and **pins artwork first-wins**, so a later TMDB refresh never replaces the migrated
-   picture. This is the whole reason the pinned-artwork change was a prerequisite.
+2. **Artwork moves into ply's data folder, pinned.** Copy Plex's *selected* poster/backdrop, season
+   poster and episode still into `<data>/images/plex/<sha256>.<ext>` (as Plex keeps its own in its data
+   folder) and pin the `plex:/` ref in the matched title's slot, over the provider's. ply **pins artwork
+   first-wins**, so a later refresh never replaces the migrated picture, and serves the data folder with
+   long caching. Nothing is written next to the media: those folders are on slow disks, and a sidecar is
+   read from them at every view (`docs/M6-METADATA.md`, Images).
 3. **Let ply fetch the text fresh.** Do not copy Plex's plot/cast/genres verbatim. Match the title by
    its IMDb/TMDB/TVDB id (Plex `Guid`), let ply's metadata worker fetch current TMDB text, and only
    import what TMDB cannot give: the chosen artwork, watch state, resume points, play counts.
 
 Consequence: a Plex library that already used **Local Media Assets** (sidecar `poster.jpg` etc.)
-needs *no artwork import at all* — ply reads the same files. Detect this and skip art for those items.
+needs *no artwork import at all* — ply reads the same files, and shows a sidecar over any other
+picture. The tool skips the slots that have one.
 
 ---
 
@@ -46,8 +49,9 @@ needs *no artwork import at all* — ply reads the same files. Detect this and s
     returns the *selected* art and external ids directly.
   - **DB mode:** a **copy** of Plex's SQLite DB + the `Metadata` bundle tree (offline; no server). Faster
     for huge libraries; more version-sensitive. **Never open the live DB read-write; copy it first.**
-- Decide the write target: sidecars next to the media (default, survives rescans, human-readable) vs a
-  staging dir. Default to sidecars; they are the source of truth ply already understands.
+- Artwork needs the title **matched** (its slot is the title's): a key for the provider, and the local
+  mode (it writes ply's data folder). A title ply cannot match yet keeps the provider's art; a run once it
+  is matched imports Plex's.
 
 ---
 
@@ -89,14 +93,19 @@ Key tables (confirm columns with `PRAGMA table_info(<table>)` on the copy — th
   absolute media path**. Join `metadata_items.id → media_items.metadata_item_id → media_parts.file`.
   One metadata item can have several parts (multi-version); ply models versions as separate items of one
   title.
-- `metadata_item_views(account_id, metadata_item_id, view_offset, view_count, last_viewed_at, rating, …)`
-  — per-account watch state. `view_offset` = resume position in **milliseconds**; `view_count` = times
-  watched to completion; `last_viewed_at` = unix seconds; `rating` = the user's rating (verify scale,
-  usually 0–10). Pick the account being migrated (usually `account_id=1`, the admin).
-- `guids(metadata_item_id, guid)` — **external ids for the new Plex agents** (`imdb://tt…`, `tmdb://603`,
-  `tvdb://81189`). Legacy agents put the id in `metadata_items.guid` instead (§5).
+- `metadata_item_settings(account_id, guid, view_offset, view_count, last_viewed_at, rating, …)` —
+  per-account watch state, **keyed by `metadata_items.guid`** (not by id). `view_offset` = resume position
+  in **milliseconds**; `view_count` = times watched to completion; `last_viewed_at` = unix seconds;
+  `rating` = the user's rating (usually 0–10). Pick the account being migrated (usually `account_id=1`,
+  the admin). Rows whose guid no item has any more (deleted files) are left over; they match nothing.
+- `metadata_item_views(account_id, guid, viewed_at, …)` is the **play history** (one row per play), with
+  no resume position or count: not watch state.
 - `tags(id, tag, tag_type, …)` + `taggings(metadata_item_id, tag_id, …)` — genres, collections, labels,
-  countries, etc. `tag_type` distinguishes them (genre, collection, label…). Verify values on the copy.
+  countries, etc., by `tag_type`. **`tag_type = 314` holds the external ids of the new Plex agents**
+  (`imdb://tt…`, `tmdb://603`, `tvdb://81189`; `mbid://` for music). There is no `guids` table. Legacy
+  agents put the id in `metadata_items.guid` instead (§5).
+- The exact schema of these tables, dumped from a live server, is
+  `tools/plex-migrate/plex/testdata/plex-schema.sql`; the tests build on it.
 
 Example joins (run on the copy):
 
@@ -106,24 +115,26 @@ SELECT mi.id, mi.title, mi.year, mi.guid, mi.user_thumb_url, mi.thumb_url, mp.fi
 FROM metadata_items mi
 JOIN media_items m ON m.metadata_item_id = mi.id
 JOIN media_parts mp ON mp.media_item_id = m.id
-WHERE mi.type = 1;
+WHERE mi.metadata_type = 1;
 
 -- episodes of a show, with season/episode numbers and file path
 SELECT s.title AS show, se."index" AS season, e."index" AS episode, e.title, mp.file,
        e.user_thumb_url, e.thumb_url
 FROM metadata_items s
-JOIN metadata_items se ON se.parent_id = s.id AND se.type = 3
-JOIN metadata_items e  ON e.parent_id = se.id AND e.type = 4
+JOIN metadata_items se ON se.parent_id = s.id AND se.metadata_type = 3
+JOIN metadata_items e  ON e.parent_id = se.id AND e.metadata_type = 4
 JOIN media_items m ON m.metadata_item_id = e.id
 JOIN media_parts mp ON mp.media_item_id = m.id
-WHERE s.type = 2 AND s.title = ?;
+WHERE s.metadata_type = 2 AND s.title = ?;
 
--- watch state for the admin account
-SELECT metadata_item_id, view_offset, view_count, last_viewed_at, rating
-FROM metadata_item_views WHERE account_id = 1;
+-- watch state for the admin account, by item
+SELECT mi.id, st.view_offset, st.view_count, st.last_viewed_at, st.rating
+FROM metadata_item_settings st JOIN metadata_items mi ON mi.guid = st.guid
+WHERE st.account_id = 1;
 
 -- external ids (new agents)
-SELECT metadata_item_id, guid FROM guids WHERE metadata_item_id = ?;
+SELECT tg.metadata_item_id, t.tag FROM taggings tg JOIN tags t ON t.id = tg.tag_id
+WHERE t.tag_type = 314 AND tg.metadata_item_id = ?;
 ```
 
 ### Bundle artwork layout (DB mode)
@@ -138,12 +149,20 @@ Metadata/Movies/0/09788157bc680044f3e2b4242b71ebfc62391d.bundle/
   Uploads/posters/<sha1>                        ← user-uploaded/selected custom posters
 ```
 
-(TV shows/seasons/episodes live under `Metadata/TV Shows/` the same way. Older Plex used `_stored`
-instead of `_combined`.) Files have **no extension**; sniff the bytes (JPEG/PNG) to pick one. The
-*selected* image is named by `user_thumb_url`/`thumb_url` (a `/library/metadata/<id>/thumb/<ts>` URL or a
-bundle path) — resolving it to a file is fiddly across versions. **Prefer API mode for artwork** (§4):
-`GET /library/metadata/<id>/thumb?download=1` returns the selected bytes directly, no bundle archaeology.
-Use bundles only when offline, and verify the selection mapping against a known item first.
+Files have **no extension**; sniff the bytes (JPEG/PNG/WebP). The *selected* image is named exactly by
+`user_thumb_url` / `user_art_url` (verified on a live server, 2026-11):
+
+| URL | File |
+|---|---|
+| `metadata://<rest>` (an agent's image) | `<bundle>/Contents/_combined/<rest>` |
+| `upload://<rest>` (one the user uploaded) | `<bundle>/Uploads/<rest>` |
+| `media://<rest>` (a frame Plex grabbed from the video) | `Media/localhost/<rest>` |
+| `https://images.plex.tv/…` (a few seasons) | not read: ply keeps the provider's |
+
+The bundle is the movie's or the show's (`Metadata/Movies|TV Shows/<h>/<rest of hash>.bundle`). A
+**season or an episode has no bundle of its own**: its images are in its show's
+(`metadata://posters/…`, `upload://posters/seasons/2/episodes/4/…`). So the selection maps to a file with
+no guessing among candidates; the API mode (§4) is only needed when the Plex data folder is not at hand.
 
 ---
 
@@ -188,10 +207,15 @@ scratch dir so a re-run is cheap and idempotent.
 ## 5. External ids: Plex guid → ply match hint
 
 ply matches by IMDb/TMDB/TVDB id (`docs/M6-METADATA.md`, "Identity hints"; `PUT /api/items/{id}/match`
-takes `{tmdbId}` or `{imdbId}`, shows take `{tmdbId}`/`{imdbId}` too). Extract from Plex:
+takes `{tmdbId}` or `{imdbId}`, shows take `{tmdbId}`, `{tvdbId}` or `{imdbId}`). The tool tries a film's
+TMDB, then IMDb id, and a show's **TVDB**, then TMDB, then IMDb id: ply's shows come from TVDB with TMDB as
+the fallback (`docs/M8-TVDB.md`), and a match by TMDB id would pin the show to TMDB. It moves to the next
+id only when ply cannot use one (no key for that provider: 409; unknown title: 400). A show from the
+legacy TheTVDB agent has only the TVDB id. Extract from Plex:
 
 - **New agents** (`tv.plex.agents.movie`, `tv.plex.agents.series`, `plex://movie/<hex>`): the ids are in
-  the `Guid[]` array / `guids` table: `imdb://tt0088763`, `tmdb://105`, `tvdb://299`. Parse the `provider://id`.
+  the `Guid[]` array (API: only with `includeGuids=1` on a listing) / the `tag_type = 314` tags (DB):
+  `imdb://tt0088763`, `tmdb://105`, `tvdb://299`. Parse the `provider://id`.
 - **Legacy agents:** `metadata_items.guid` is a URL:
   - `com.plexapp.agents.imdb://tt0107302?lang=en` → IMDb `tt0107302`
   - `com.plexapp.agents.themoviedb://603?lang=en` → TMDB `603`
@@ -224,8 +248,9 @@ Relevant tables (migrations in `internal/store/migrations/`):
 - `progress` (`011_watch_state.sql`): `item_id, position_sec, duration_sec, watched_at(unix s, 0=not),
   play_count, updated_at(ns)`, with `CHECK ((watched_at=0)=(play_count=0))`. A file with no row is
   unstarted/unwatched; marking unwatched deletes the row.
-- `titles` / `seasons` / `episodes` (`003_metadata.sql`, `020_season_art.sql`): metadata; `seasons.local_poster`
-  is the migrated season sidecar path. Artwork refs are first-wins (pinned).
+- `titles` / `seasons` / `episodes` (`003_metadata.sql`, `020_season_art.sql`): metadata. Artwork refs
+  (`titles.poster/backdrop`, `seasons.poster`, `episodes.still`) are first-wins (pinned); the migration sets
+  them to `plex:/` refs (`Store.PinTitleArt`, `PinSeasonPoster`, `PinEpisodeStill`).
 - `title_ratings` (`010_ratings.sql`): external ratings only (`imdb,tmdb,rt_critics,rt_audience,metacritic,
   letterboxd,trakt`), `value` on the source's scale, `scale`, `votes`, `state`. **There is no user-rating
   table** — see §8.
@@ -243,9 +268,9 @@ Sidecar names ply reads (`internal/metadata/localart.go`; case-insensitive; `.jp
 | Season poster | `seasonNN-poster` (`season01-poster`; `season-specials-poster` for 0), else `Season NN/poster` |
 | Episode still | `<base>-thumb`, `<base>` |
 
-`<base>` = the media filename without its extension. **Local beats TMDB**; folder-level names apply to a
-movie only when its folder has one video. Write the specific `<base>-poster` form when a folder has
-several versions, so each file can carry its own art; use `poster.jpg` for a one-film folder.
+`<base>` = the media filename without its extension. **A sidecar beats any other picture** (`pickArt`);
+folder-level names apply to a movie only when its folder has one video. The tool writes none: it only
+looks for them, to skip a slot whose sidecar ply would show anyway.
 
 API hooks (`docs/DESIGN.md` API table; auth `Authorization: Bearer <token>` or `?token=`):
 
@@ -272,8 +297,12 @@ Implemented as the standalone `tools/plex-migrate` command (`make build-tools`).
 local mode** (default): with just `-plex-data` and `-ply-data` it opens/creates `ply.db`, adds Plex's
 library folders, scans the media in process (ply's scanner + ffprobe), then migrates — no running ply
 server needed. `-ply-url`/`-ply-token` drive a running ply over its API instead. Other flags:
-`-plex-url`/`-plex-token` (Plex API mode), `-path-map old=new`, `-account`, `-ffprobe`, `-force`.
-**It performs the migration by default**; `-dry-run` previews. It never touches Plex data read-write.
+`-plex-url`/`-plex-token` (Plex API mode), `-path-map old=new`, `-account`, `-ffprobe`.
+It shows the plan and **asks before it migrates** (`-yes` skips the question); `-dry-run` previews and
+writes nothing. The long steps say how far they are: the folders read and files probed during the scan,
+the ops done while applying (failures get a line each, skips are counted by reason). It never touches
+Plex data read-write.
+Artwork needs the local mode (it writes ply's data folder): over `-ply-url` it is skipped.
 
 **Phase 0 — prepare.** Verify ply scanned the roots (join coverage report: how many Plex files found a
 ply item). Ensure TMDB key. Copy the Plex DB if DB mode. Build a path→ply-item index from `GET /api/items`
@@ -283,22 +312,21 @@ ply item). Ensure TMDB key. Copy the Plex DB if DB mode. Build a path→ply-item
 For each show: match once via `PUT /api/shows/{name}/match`. Record unmatched (no id / title+year failed)
 for a review list; do not block the rest. Matching pins the title; the worker fetches TMDB text.
 
-**Phase 2 — artwork.** For each item with a Plex selection:
-1. Skip if a sidecar already exists (unless `-force`) — the person may have curated ply art already.
-2. Skip if Plex used Local Media Assets and the sidecar is already next to the file (detect: the file
-   exists and Plex `thumb` points at a local path) — nothing to copy.
-3. Fetch the selected bytes: API `GET /library/metadata/{ratingKey}/thumb?download=1` (poster),
-   `/art?download=1` (backdrop); DB mode: resolve `user_thumb_url`→bundle file, sniff type.
-4. Write next to the media with the right name (§6): movie `<base>-poster.jpg` (or `poster.jpg` in a
-   one-film folder), show `poster.jpg` in the show folder, season `seasonNN-poster.jpg` in the show
-   folder, episode `<base>-thumb.jpg`. Backdrop → `<base>-fanart.jpg` / `fanart.jpg`.
-5. Trigger ply to notice: the watcher's `OnSidecarsChanged` re-reads art without a re-match; or
-   `POST /api/scan`. Because art is first-wins and local beats TMDB, the migrated poster now shows and
-   stays.
-6. If Plex has no poster (DMCA-removed, or never matched), write nothing — ply falls back to TMDB then
-   frame-grab. Report these.
+**Phase 2 — artwork** (after the matches: the slots are the matched titles'). For each film's and
+show's poster and backdrop, season poster and episode still with a Plex selection:
+1. Skip if a sidecar is next to the media (§6): ply shows it over any other picture (this covers a
+   library that used Local Media Assets).
+2. Skip, and report, when the title is not matched in ply yet, or the matched title has no such season
+   or episode (its provider numbers them differently).
+3. Read the selected bytes: API `GET /library/metadata/{ratingKey}/thumb?download=1` (poster),
+   `/art?download=1` (backdrop); DB mode: the file the selection's URL names (§3).
+4. Import them into `<data>/images/plex/<sha256>.<ext>` (`metadata.ImportPlexImage`: named by the
+   content, so a re-run writes nothing new) and pin the `plex:/` ref in the slot, over the provider's.
+   ply serves it at once from the data folder; being first-wins, it stays.
+5. If Plex has no image (DMCA-removed, never matched, a web address), import nothing — ply keeps the
+   provider's, then frame-grab. Report these.
 
-**Phase 3 — watch state.** For each item with `metadata_item_views` (or API `viewOffset`/`viewCount`):
+**Phase 3 — watch state.** For each item with a `metadata_item_settings` row (or API `viewOffset`/`viewCount`):
 - `position_sec = view_offset/1000`; `duration_sec` from ply's probe (or Plex `Media.duration`).
 - watched = `view_count > 0` (or offset ≥ 90% duration). `watched_at = last_viewed_at` (unix s),
   `play_count = max(view_count, 1 if watched else 0)`.
@@ -318,7 +346,7 @@ unmatched/missing-art items. `GET /api/metadata/review` for the unmatched.
 
 ## 8. What does not map (decide with the user)
 
-- **User ratings.** Plex `metadata_item_views.rating` is the person's own score; ply's `title_ratings`
+- **User ratings.** Plex `metadata_item_settings.rating` is the person's own score; ply's `title_ratings`
   holds *external* sources only (M10). Options: (a) drop user ratings; (b) add a ply user-rating feature
   first; (c) stash them in a sidecar NFO `<userrating>` for later. **Open question.** Do not fake an
   external source with the user's score.
@@ -347,11 +375,12 @@ unmatched/missing-art items. `GET /api/metadata/review` for the unmatched.
 - **Moved/renamed files since Plex indexed them:** the path join fails; fall back to size+fingerprint,
   else report. Never delete or move media.
 - **macOS path normalisation:** `items.path` is raw OS bytes; Plex `file` may differ in NFC/NFD. Normalise
-  both sides identically for the join, but write sidecars to the real on-disk path.
+  both sides identically for the join, but look for sidecars at the real on-disk path.
 - **DMCA-removed posters:** Plex may have no poster for some films; skip art, report, let TMDB/frame-grab
   stand in.
-- **Already-migrated / re-runs:** idempotent — skip existing sidecars (unless `-force`), upsert watch
-  state, do not duplicate matches. A second run should be a no-op or a top-up.
+- **Already-migrated / re-runs:** idempotent — an imported image is named by its content (the same file
+  again is not rewritten), the pins and watch state are set again, matches are not duplicated. A second
+  run is a no-op or a top-up: it imports the art of titles ply has matched since.
 
 ---
 
@@ -359,7 +388,7 @@ unmatched/missing-art items. `GET /api/metadata/review` for the unmatched.
 
 - **Read-only on Plex.** Copy the DB before opening; never write Plex files, DB, or bundles. Never log
   the `X-Plex-Token`.
-- **Never overwrite media or existing ply sidecars** without `-force`. Write art via temp file + rename.
+- **Never write next to the media.** Art goes to ply's data folder, via temp file + rename, readable by all.
 - **Dry-run first** (`-dry-run`): print the plan (matches, art writes, watch rows) and change nothing.
 - **No secrets in the repo** (token, keys). Fixtures must use fake tokens/ids.
 - **Positive controls** for every absence assertion (e.g. before asserting "no poster written", assert
@@ -374,21 +403,23 @@ unmatched/missing-art items. `GET /api/metadata/review` for the unmatched.
   thumb/art bytes, collections) and/or a fixture SQLite DB built by a test helper. No test touches a real
   Plex server or the network.
 - **Mapping tables:** guid→id (legacy + new agents, `?lang=` stripped, `none`), Plex type→ply kind,
-  view_offset→position, sidecar naming (one-film vs multi-version folder, season 0, specials).
+  view_offset→position, selection URL → file (`metadata://`, `upload://`, `media://`; a season's and an
+  episode's in the show's bundle; a path that leaves the folder is not read).
 - **Path join:** exact match; NFC/NFD; a moved file falls back to fingerprint; an unknown path is reported,
   not guessed.
-- **Artwork:** selected vs default; skip when sidecar exists; skip Local Media Assets; DMCA-missing →
-  no write + report; bytes sniffed (JPEG/PNG), temp+rename.
+- **Artwork:** the selected file, not a newer candidate; skip when a sidecar exists (Local Media Assets);
+  unmatched title / unknown season → skipped + reported; DMCA-missing → no import + report; bytes sniffed
+  (JPEG/PNG/WebP), temp+rename, 0644; nothing written next to the media.
 - **Watch state:** offset→seconds, watched threshold, play_count/last_viewed_at fidelity, CHECK respected,
   unwatched deletes the row.
 - **Pinning interaction (the crucial one):** after migration, a TMDB refresh (`UpsertTitle` with a
-  different poster) must NOT replace the migrated sidecar; `pickArt` still serves local. Reuse
-  `internal/store/artwork_test.go` patterns.
+  different poster) must NOT replace the migrated `plex:/` ref. Reuse `internal/store/artwork_test.go`
+  patterns (`TestPinArt`).
 - **e2e** (`cmd/ply`, integration tag): fake Plex + fake TMDB → run migration → ply lists the film with
   the migrated poster, correct resume point and watched flag; a subsequent metadata refresh keeps the
   poster; re-running the migration is a no-op.
-- **Mutant checks:** for each non-trivial rule (guid parsing, path join, sidecar name choice, watched
-  threshold, pinning), a planted bug must fail a test.
+- **Mutant checks:** for each non-trivial rule (guid parsing, path join, selection URL → file, watched
+  threshold, pinning, pruning), a planted bug must fail a test.
 
 ---
 
@@ -402,13 +433,17 @@ The tool lives in `tools/plex-migrate/` (a standalone command, `make build-tools
   new agents), normalised `[]Item`. Table-tested with a fixture DB and a fake API server.
 - `migrate/` — `ReadPlyItems` + `SnapshotDB` (a local read-only copy for the path join, so a WAL DB on
   a network mount reads fine), `PathMap` (mount-prefix rewriting + NFC normalisation), `BuildPlan`/
-  `Render` (the plan), sidecar naming reusing `internal/metadata/localart.go`, and `Apply` through a
-  `PlyTarget`: `PlyClient` (a running ply, over the API) or `LocalTarget` (in process —
-  `SetupLocalLibrary` adds the folders and scans with `internal/library` + `internal/probe`, writes
-  sidecars and records them via `internal/store`, matches via the metadata worker, sets watch state).
-  Idempotent. Tested against a fake Plex source, a fake ply API and a real store.
-- `main.go` — flags, wiring, the report; performs the migration by default, `-dry-run` to preview;
-  local mode (just the two data dirs) or API mode (`-ply-url`).
+  `Render` (the plan; existing sidecars found with `internal/metadata/localart.go`), and `Apply` through a
+  `PlyTarget`: `PlyClient` (a running ply, over the API: matches and watch state, no art) or `LocalTarget`
+  (in process — `SetupLocalLibrary` adds the folders and scans with `internal/library` + `internal/probe`;
+  matches via the metadata worker, TVDB id first for a show; art imported with `metadata.ImportPlexImage`
+  and pinned via `internal/store`; watch state). Idempotent. Tested against a fake Plex source, a fake ply
+  API and a real store.
+- ply side: `plex:/` image refs (`internal/metadata/images_plex.go`), served by `GET /api/images/plex/{file}`
+  and pruned with the cache; `Store.PinTitleArt`/`PinSeasonPoster`/`PinEpisodeStill`.
+- `main.go` — flags, wiring, the report; asks before it migrates (`-yes`), `-dry-run` to preview;
+  local mode (just the two data dirs) or API mode (`-ply-url`). `console.go` — the output: lines to keep
+  and a status line redrawn in place on a terminal (every 10 s as a plain line otherwise), and the prompt.
 
 Reuses ply's own packages (`internal/library`, `internal/probe`, `internal/store`, `internal/metadata`)
 so the local scan and matching behave exactly like the server. Watch state imports position + watched
@@ -421,7 +456,7 @@ flag; full `play_count`/`last_viewed_at` fidelity is future work.
 1. User ratings: drop, add a ply feature, or stash in NFO? (§8)
 2. API mode vs DB mode as the default? (API is simpler/robust; DB is offline/faster.)
 3. Collections: import custom Plex collections, or rely on TMDB collections only?
-4. Overwrite policy: never overwrite existing ply sidecars (default) vs `-force`?
+4. ~~Overwrite policy for sidecars~~ — resolved: the tool writes none (art goes to ply's data folder).
 5. Which Plex account(s) to migrate watch state for (multi-user servers)?
 6. Scope of the first cut: movies+shows+art+watch state (recommended), collections/playlists later?
 

@@ -99,11 +99,11 @@ func TestPaceErrorStopsProbing(t *testing.T) {
 	}
 }
 
-// A big walk asks the pace function every pacePerDirs directories (0 of 0: no
+// A big walk asks the pace function every PacePerDirs directories (0 of 0: no
 // progress known yet).
 func TestPaceIsAskedDuringALongWalk(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "media")
-	for i := range pacePerDirs + 5 {
+	for i := range PacePerDirs + 5 {
 		write(t, filepath.Join(root, fmt.Sprintf("d%03d", i), "notes.txt"), "x")
 	}
 	s, _, _ := newScanner(t, root)
@@ -116,6 +116,6 @@ func TestPaceIsAskedDuringALongWalk(t *testing.T) {
 	})
 	mustScan(t, s)
 	if walkCalls != 1 {
-		t.Fatalf("pace asked %d times during a walk of %d dirs, want 1", walkCalls, pacePerDirs+5)
+		t.Fatalf("pace asked %d times during a walk of %d dirs, want 1", walkCalls, PacePerDirs+5)
 	}
 }

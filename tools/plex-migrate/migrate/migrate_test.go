@@ -4,23 +4,27 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 
+	"ply/internal/metadata"
 	"ply/tools/plex-migrate/plex"
 )
 
 // fakeSource is an in-memory plex.Source.
 type fakeSource struct {
+	libs  []plex.Library
 	items []plex.Item
 	art   map[string][]byte // ratingKey + "/" + slot → bytes
 }
 
-func (f *fakeSource) Libraries(context.Context) ([]plex.Library, error) { return nil, nil }
+func (f *fakeSource) Libraries(context.Context) ([]plex.Library, error) { return f.libs, nil }
 func (f *fakeSource) Items(context.Context) ([]plex.Item, error)        { return f.items, nil }
 func (f *fakeSource) Art(_ context.Context, it plex.Item, slot string) ([]byte, error) {
 	if b, ok := f.art[it.RatingKey+"/"+slot]; ok {
@@ -141,7 +145,7 @@ func opsOfType(p *Plan, t OpType) []Op {
 
 func TestBuildPlan(t *testing.T) {
 	root, src, plyItems := libraryFixture(t)
-	p, err := BuildPlan(context.Background(), src, plyItems, PathMap{}, false)
+	p, err := BuildPlan(context.Background(), src, plyItems, PathMap{}, Progress{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,24 +156,26 @@ func TestBuildPlan(t *testing.T) {
 	if len(p.Unmatched) != 0 {
 		t.Errorf("unmatched = %v", p.Unmatched)
 	}
-	if mm := opsOfType(p, OpMatchMovie); len(mm) != 1 || mm[0].PlyID != 1 || mm[0].TMDB != 603 {
+	if mm := opsOfType(p, OpMatchMovie); len(mm) != 1 || mm[0].PlyID != 1 || len(mm[0].Refs) != 1 || mm[0].Refs[0].TMDBID != 603 {
 		t.Errorf("match-movie = %+v", mm)
 	}
-	if ms := opsOfType(p, OpMatchShow); len(ms) != 1 || ms[0].PlyShow != "Breaking Bad" || ms[0].TMDB != 1396 {
+	if ms := opsOfType(p, OpMatchShow); len(ms) != 1 || ms[0].PlyShow != "Breaking Bad" || len(ms[0].Refs) != 1 || ms[0].Refs[0].TMDBID != 1396 {
 		t.Errorf("match-show = %+v", ms)
 	}
-	showFolder := filepath.Join(root, "TV", "Breaking Bad")
-	if po := opsOfType(p, OpPoster); len(po) != 2 { // movie + show
+	// One poster and one backdrop per title: the film's by its item, the show's by its
+	// ply name; the show has no backdrop in Plex.
+	po := opsOfType(p, OpPoster)
+	if len(po) != 2 || po[0].PlyID != 1 || po[0].PlyShow != "" || po[0].Skip || po[1].PlyShow != "Breaking Bad" || po[1].Skip {
 		t.Errorf("poster ops = %+v", po)
-	} else {
-		if po[0].Target != filepath.Join(root, "Movies", "The Matrix (1999)-poster.jpg") {
-			t.Errorf("movie poster target = %q", po[0].Target)
-		}
 	}
-	if sp := opsOfType(p, OpSeasonPoster); len(sp) != 1 || sp[0].Target != filepath.Join(showFolder, "season01-poster.jpg") {
+	bo := opsOfType(p, OpBackdrop)
+	if len(bo) != 2 || bo[0].PlyID != 1 || bo[0].Skip || bo[1].PlyShow != "Breaking Bad" || !bo[1].Skip {
+		t.Errorf("backdrop ops = %+v", bo)
+	}
+	if sp := opsOfType(p, OpSeasonPoster); len(sp) != 1 || sp[0].PlyShow != "Breaking Bad" || sp[0].Season != 1 {
 		t.Errorf("season poster = %+v", sp)
 	}
-	if es := opsOfType(p, OpEpisodeStill); len(es) != 1 || es[0].Target != filepath.Join(root, "TV", "Breaking Bad", "Season 01", "Breaking Bad S01E01-thumb.jpg") {
+	if es := opsOfType(p, OpEpisodeStill); len(es) != 1 || es[0].PlyShow != "Breaking Bad" || es[0].Season != 1 || es[0].Episode != 1 || es[0].PlyID != 2 {
 		t.Errorf("episode still = %+v", es)
 	}
 	if pr := opsOfType(p, OpProgress); len(pr) != 1 || pr[0].PlyID != 1 || pr[0].PositionSec != 60 {
@@ -178,12 +184,23 @@ func TestBuildPlan(t *testing.T) {
 	if w := opsOfType(p, OpWatched); len(w) != 2 { // movie + episode
 		t.Errorf("watched = %+v", w)
 	}
-	// The show poster lands in the show folder, not the season folder.
-	for _, op := range opsOfType(p, OpPoster) {
-		if op.Plex.RatingKey == "20" && op.Target != filepath.Join(showFolder, "poster.jpg") {
-			t.Errorf("show poster target = %q", op.Target)
-		}
+	// The plan only reads the media folders.
+	if got := filesIn(t, root); len(got) != 2 {
+		t.Errorf("media folder = %v, want just the two videos", got)
 	}
+}
+
+// filesIn lists the files under dir.
+func filesIn(t *testing.T, dir string) []string {
+	t.Helper()
+	var out []string
+	filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			out = append(out, p)
+		}
+		return nil
+	})
+	return out
 }
 
 func TestBuildPlanSkipsExistingSidecar(t *testing.T) {
@@ -193,25 +210,26 @@ func TestBuildPlanSkipsExistingSidecar(t *testing.T) {
 	if err := os.WriteFile(existing, []byte("mine"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	p, err := BuildPlan(context.Background(), src, plyItems, PathMap{}, false)
+	p, err := BuildPlan(context.Background(), src, plyItems, PathMap{}, Progress{})
 	if err != nil {
 		t.Fatal(err)
 	}
+	// ply shows the sidecar over any other picture: copying Plex's would change nothing.
 	for _, op := range opsOfType(p, OpPoster) {
-		if op.Target == existing {
+		if op.Plex.Kind == plex.Movie {
 			if !op.Skip {
-				t.Error("an existing poster should be skipped")
+				t.Error("a film with a sidecar poster should be skipped")
 			}
 			return
 		}
 	}
-	t.Fatal("no poster op for the existing file")
+	t.Fatal("no poster op for the film")
 }
 
 func TestBuildPlanUnmatched(t *testing.T) {
 	_, src, _ := libraryFixture(t)
 	// No ply items at all: nothing joins.
-	p, err := BuildPlan(context.Background(), src, nil, PathMap{}, false)
+	p, err := BuildPlan(context.Background(), src, nil, PathMap{}, Progress{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,45 +249,64 @@ type recordedCall struct {
 
 func fakePly(t *testing.T) (*httptest.Server, *[]recordedCall, *sync.Mutex) {
 	t.Helper()
+	return fakePlyWith(t, nil)
+}
+
+// fakePlyWith answers each call with status(call), or 200 when status is nil.
+func fakePlyWith(t *testing.T, status func(recordedCall) int) (*httptest.Server, *[]recordedCall, *sync.Mutex) {
+	t.Helper()
 	var mu sync.Mutex
 	var calls []recordedCall
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]any
 		json.NewDecoder(r.Body).Decode(&body)
+		c := recordedCall{r.Method, r.URL.Path, body}
 		mu.Lock()
-		calls = append(calls, recordedCall{r.Method, r.URL.Path, body})
+		calls = append(calls, c)
 		mu.Unlock()
-		w.WriteHeader(http.StatusOK)
+		code := http.StatusOK
+		if status != nil {
+			code = status(c)
+		}
+		w.WriteHeader(code)
 	}))
 	t.Cleanup(srv.Close)
 	return srv, &calls, &mu
 }
 
-func TestApply(t *testing.T) {
+// The API mode migrates matches and watch state; the artwork, which goes into
+// ply's data folder, needs the local mode.
+func TestApplyAPI(t *testing.T) {
 	root, src, plyItems := libraryFixture(t)
 	srv, calls, mu := fakePly(t)
-	p, err := BuildPlan(context.Background(), src, plyItems, PathMap{}, false)
+	p, err := BuildPlan(context.Background(), src, plyItems, PathMap{}, Progress{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := NewPlyClient(srv.URL, "tok")
-	if err := Apply(context.Background(), p, src, client, false, nil); err != nil {
+	art := 0
+	for _, op := range p.Ops {
+		if isArt(op.Type) && !op.Skip {
+			art++
+		}
+	}
+	if art == 0 { // positive control for SkipArt
+		t.Fatal("the plan has no art to skip")
+	}
+	p.SkipArt(ArtNeedsLocal)
+	for _, op := range p.Ops {
+		if isArt(op.Type) && !op.Skip {
+			t.Errorf("art op left after SkipArt: %+v", op)
+		}
+	}
+	var lines []string
+	if err := Apply(context.Background(), p, src, NewPlyClient(srv.URL, "tok"), Progress{Say: func(s string) { lines = append(lines, s) }}); err != nil {
 		t.Fatal(err)
 	}
-	// The movie poster was written with the Plex bytes.
-	b, err := os.ReadFile(filepath.Join(root, "Movies", "The Matrix (1999)-poster.jpg"))
-	if err != nil {
-		t.Fatalf("poster not written: %v", err)
+	if got := filesIn(t, root); len(got) != 2 {
+		t.Errorf("media folder = %v, want just the two videos", got)
 	}
-	if len(b) < 3 || b[0] != 0xFF || b[2] != 'm' {
-		t.Errorf("poster bytes = %v", b)
-	}
-	// The show and season posters landed in the show folder.
-	if _, err := os.Stat(filepath.Join(root, "TV", "Breaking Bad", "poster.jpg")); err != nil {
-		t.Errorf("show poster: %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(root, "TV", "Breaking Bad", "season01-poster.jpg")); err != nil {
-		t.Errorf("season poster: %v", err)
+	if len(lines) == 0 || !strings.Contains(lines[len(lines)-1], "0 failed") {
+		t.Errorf("summary = %q", lines)
 	}
 	// The API saw the match and watch calls.
 	mu.Lock()
@@ -285,30 +322,116 @@ func TestApply(t *testing.T) {
 	}
 }
 
-func TestApplyIdempotentArt(t *testing.T) {
-	root, src, plyItems := libraryFixture(t)
-	srv, _, _ := fakePly(t)
-	p, _ := BuildPlan(context.Background(), src, plyItems, PathMap{}, false)
-	client := NewPlyClient(srv.URL, "tok")
-	if err := Apply(context.Background(), p, src, client, false, nil); err != nil {
+// A show from Plex's legacy TheTVDB agent has only a TVDB id: it is matched by it
+// (ply takes tvdbId), while a film with only a TVDB id is not matched at all (TVDB
+// has no films).
+func TestMatchByTVDBID(t *testing.T) {
+	_, src, plyItems := libraryFixture(t)
+	src.items[0].IDs = plex.IDs{TVDB: 5}     // the film
+	src.items[1].IDs = plex.IDs{TVDB: 81189} // the show
+	p, err := BuildPlan(context.Background(), src, plyItems, PathMap{}, Progress{})
+	if err != nil {
 		t.Fatal(err)
 	}
-	target := filepath.Join(root, "Movies", "The Matrix (1999)-poster.jpg")
-	// Change the file, then re-apply without force: it must be left alone.
-	if err := os.WriteFile(target, []byte("curated"), 0o644); err != nil {
+	if p.Stats.JoinedMovies != 1 { // positive control for the absent film match
+		t.Fatalf("the film should join: %+v", p.Stats)
+	}
+	if mm := opsOfType(p, OpMatchMovie); len(mm) != 0 {
+		t.Errorf("a film with only a TVDB id was matched: %+v", mm)
+	}
+	ms := opsOfType(p, OpMatchShow)
+	if len(ms) != 1 || len(ms[0].Refs) != 1 || ms[0].Refs[0].TVDBID != 81189 {
+		t.Fatalf("match-show = %+v", ms)
+	}
+
+	srv, calls, mu := fakePly(t)
+	if err := Apply(context.Background(), p, src, NewPlyClient(srv.URL, "tok"), Progress{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := Apply(context.Background(), p, src, client, false, nil); err != nil {
+	mu.Lock()
+	defer mu.Unlock()
+	for _, c := range *calls {
+		if c.Path == "/api/shows/Breaking Bad/match" {
+			if len(c.Body) != 1 || c.Body["tvdbId"] != float64(81189) {
+				t.Errorf("show match body = %v, want {tvdbId: 81189}", c.Body)
+			}
+			return
+		}
+	}
+	t.Errorf("no show match call; got %+v", *calls)
+}
+
+// A show with both ids is matched at TVDB first (ply's shows come from TVDB; a TMDB
+// id would pin it to TMDB), and by its TMDB id when ply cannot use the TVDB one
+// (409: no TVDB key).
+func TestMatchShowPrefersTVDB(t *testing.T) {
+	_, src, plyItems := libraryFixture(t)
+	src.items[1].IDs = plex.IDs{TMDB: 1396, TVDB: 81189}
+	p, err := BuildPlan(context.Background(), src, plyItems, PathMap{}, Progress{})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if b, _ := os.ReadFile(target); string(b) != "curated" {
-		t.Errorf("re-apply overwrote a curated sidecar: %q", b)
+	ms := opsOfType(p, OpMatchShow)
+	if len(ms) != 1 {
+		t.Fatalf("match-show = %+v", ms)
 	}
-	// With force it is overwritten.
-	if err := Apply(context.Background(), p, src, client, true, nil); err != nil {
-		t.Fatal(err)
+	bodies := func(status func(recordedCall) int) []map[string]any {
+		srv, calls, mu := fakePlyWith(t, status)
+		if err := NewPlyClient(srv.URL, "tok").MatchShow(context.Background(), "Breaking Bad", ms[0].Refs); err != nil {
+			t.Fatal(err)
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		var out []map[string]any
+		for _, c := range *calls {
+			out = append(out, c.Body)
+		}
+		return out
 	}
-	if b, _ := os.ReadFile(target); string(b) == "curated" {
-		t.Error("force should overwrite the sidecar")
+	if got := bodies(nil); len(got) != 1 || got[0]["tvdbId"] != float64(81189) {
+		t.Errorf("with TVDB set up: bodies = %v, want one {tvdbId: 81189}", got)
+	}
+	noTVDB := func(c recordedCall) int {
+		if _, ok := c.Body["tvdbId"]; ok {
+			return http.StatusConflict
+		}
+		return http.StatusOK
+	}
+	if got := bodies(noTVDB); len(got) != 2 || got[1]["tmdbId"] != float64(1396) {
+		t.Errorf("without TVDB: bodies = %v, want tvdbId then {tmdbId: 1396}", got)
+	}
+	// A failure that is not about the id (a server error) is reported, and the TMDB
+	// id is not tried: it would pin the show to TMDB over a passing outage.
+	srv, calls, mu := fakePlyWith(t, func(recordedCall) int { return http.StatusInternalServerError })
+	if err := NewPlyClient(srv.URL, "tok").MatchShow(context.Background(), "Breaking Bad", ms[0].Refs); err == nil {
+		t.Error("a 500 should be reported")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(*calls) != 1 {
+		t.Errorf("after a 500: %d calls, want 1 (no fallback)", len(*calls))
+	}
+}
+
+// matchFirst moves to the next id only for the errors next allows.
+func TestMatchFirst(t *testing.T) {
+	refs := []metadata.Ref{{TVDBID: 1}, {TMDBID: 2}}
+	var tried []metadata.Ref
+	match := func(fail error) func(metadata.Ref) error {
+		tried = nil
+		return func(r metadata.Ref) error {
+			tried = append(tried, r)
+			if r.TVDBID != 0 {
+				return fail
+			}
+			return nil
+		}
+	}
+	if err := matchFirst(refs, match(metadata.ErrNoTVDB), skipMatchErr); err != nil || len(tried) != 2 {
+		t.Errorf("no TVDB: err = %v, tried %v; want the TMDB id to match", err, tried)
+	}
+	boom := errors.New("boom")
+	if err := matchFirst(refs, match(boom), skipMatchErr); !errors.Is(err, boom) || len(tried) != 1 {
+		t.Errorf("other error: err = %v, tried %v; want it to stop at the first", err, tried)
 	}
 }

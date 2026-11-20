@@ -5,9 +5,14 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 )
+
+// reGuidArray matches a listing's Guid array, which Plex sends only to a request
+// with includeGuids=1.
+var reGuidArray = regexp.MustCompile(`"Guid":\[[^\]]*\],`)
 
 const (
 	sectionsJSON = `{"MediaContainer":{"Directory":[
@@ -37,6 +42,9 @@ func fakePlex(t *testing.T) *httptest.Server {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
+		if strings.HasSuffix(r.URL.Path, "/all") && r.URL.Query().Get("includeGuids") != "1" {
+			w = guidlessWriter{w}
+		}
 		switch {
 		case r.URL.Path == "/library/sections":
 			io.WriteString(w, sectionsJSON)
@@ -63,6 +71,17 @@ func fakePlex(t *testing.T) *httptest.Server {
 	}))
 	t.Cleanup(srv.Close)
 	return srv
+}
+
+// guidlessWriter drops the Guid arrays from what is written, as Plex does for a
+// listing asked for without includeGuids=1.
+type guidlessWriter struct{ http.ResponseWriter }
+
+func (g guidlessWriter) Write(b []byte) (int, error) {
+	if _, err := g.ResponseWriter.Write(reGuidArray.ReplaceAll(b, nil)); err != nil {
+		return 0, err
+	}
+	return len(b), nil
 }
 
 func TestAPILibraries(t *testing.T) {

@@ -74,10 +74,10 @@ type Item struct {
 	Season    int    // season/episode: the season number (0 = specials)
 	Episode   int    // episode: the episode number
 	GUID      string // raw agent guid (legacy) — kept for reporting
-	Hash      string // metadata_items.hash: the artwork bundle name (DB source)
+	Hash      string // the artwork bundle's metadata_items.hash (DB source): a season's and an episode's is their show's
 	IDs       IDs
 	Files     []string // absolute media paths (media_parts.file / Media.Part.file)
-	PosterURL string   // selected poster: API path or bundle reference ("" = none)
+	PosterURL string   // selected poster: API path, or the DB's metadata:// upload:// media:// URL ("" = none)
 	ArtURL    string   // selected backdrop
 	Custom    bool     // the poster is a deliberate user pick (locked/uploaded)
 	Watch     Watch

@@ -1,7 +1,8 @@
 // Package migrate joins a Plex library to a ply library by exact file path and
-// moves the chosen artwork (as sidecars), watch state and title matches across.
-// It only reads Plex and the ply database; the only writes are sidecar files next
-// to the media and ply API calls (match, progress, watched).
+// moves the title matches, the chosen artwork and the watch state across. It only
+// reads Plex and the media folders, and writes ply through a PlyTarget: a running
+// server's API (PlyClient) or the ply database and data folder in process
+// (LocalTarget).
 package migrate
 
 import (
@@ -9,6 +10,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -18,6 +20,7 @@ import (
 
 	_ "modernc.org/sqlite"
 
+	"ply/internal/metadata"
 	"ply/tools/plex-migrate/plex"
 )
 
@@ -33,8 +36,7 @@ type PlyItem struct {
 	DurationSec float64
 }
 
-// ReadPlyItems reads ply's items read-only from <dataDir>/ply.db. It never writes
-// the ply database; matching and watch state go through the ply API.
+// ReadPlyItems reads ply's items from a read-only copy of <dataDir>/ply.db.
 func ReadPlyItems(ctx context.Context, dataDir string) ([]PlyItem, error) {
 	dbPath := filepath.Join(dataDir, "ply.db")
 	// Snapshot locally first: a WAL database on a network mount cannot be opened
@@ -109,27 +111,49 @@ func (c *PlyClient) do(ctx context.Context, method, path string, body any) error
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("ply %s %s: %s", method, path, resp.Status)
+		return &statusError{method: method, path: path, status: resp.Status, code: resp.StatusCode}
 	}
 	return nil
 }
 
-// matchBody prefers a TMDB id, else an IMDb id (the ply match API takes those).
-func matchBody(tmdb int64, imdb string) map[string]any {
-	if tmdb > 0 {
-		return map[string]any{"tmdbId": tmdb}
+// statusError is a ply API answer that is not a success.
+type statusError struct {
+	method, path, status string
+	code                 int
+}
+
+func (e *statusError) Error() string { return fmt.Sprintf("ply %s %s: %s", e.method, e.path, e.status) }
+
+// tryNextID reports whether a match answer leaves another id worth trying: ply
+// answers 409 when the provider the id needs is not set up, and 400 when it does
+// not know the title.
+func tryNextID(err error) bool {
+	var se *statusError
+	return errors.As(err, &se) && (se.code == http.StatusConflict || se.code == http.StatusBadRequest)
+}
+
+// matchBody is the request body for a one-id ref (matchRefs makes those): the ply
+// match API takes exactly one id.
+func matchBody(ref metadata.Ref) map[string]any {
+	switch {
+	case ref.TMDBID > 0:
+		return map[string]any{"tmdbId": ref.TMDBID}
+	case ref.TVDBID > 0:
+		return map[string]any{"tvdbId": ref.TVDBID}
 	}
-	return map[string]any{"imdbId": imdb}
+	return map[string]any{"imdbId": ref.IMDbID}
 }
 
 // MatchMovie links a ply movie item to a title by id (a manual, pinned match).
-func (c *PlyClient) MatchMovie(ctx context.Context, id int64, tmdb int64, imdb string) error {
-	return c.do(ctx, http.MethodPut, fmt.Sprintf("/api/items/%d/match", id), matchBody(tmdb, imdb))
+func (c *PlyClient) MatchMovie(ctx context.Context, id int64, refs []metadata.Ref) error {
+	path := fmt.Sprintf("/api/items/%d/match", id)
+	return matchFirst(refs, func(ref metadata.Ref) error { return c.do(ctx, http.MethodPut, path, matchBody(ref)) }, tryNextID)
 }
 
 // MatchShow links a whole ply show (by its ply name) to a title by id.
-func (c *PlyClient) MatchShow(ctx context.Context, show string, tmdb int64, imdb string) error {
-	return c.do(ctx, http.MethodPut, "/api/shows/"+url.PathEscape(show)+"/match", matchBody(tmdb, imdb))
+func (c *PlyClient) MatchShow(ctx context.Context, show string, refs []metadata.Ref) error {
+	path := "/api/shows/" + url.PathEscape(show) + "/match"
+	return matchFirst(refs, func(ref metadata.Ref) error { return c.do(ctx, http.MethodPut, path, matchBody(ref)) }, tryNextID)
 }
 
 // SetProgress sets an item's resume position (ply marks watched at >= 90%).
@@ -144,8 +168,11 @@ func (c *PlyClient) SetWatched(ctx context.Context, id int64, watched bool) erro
 		map[string]any{"watched": watched})
 }
 
-// Art writes the sidecar next to the media; the running ply picks it up on its
-// next scan/watch (local art beats TMDB and is pinned).
-func (c *PlyClient) Art(ctx context.Context, op Op, src plex.Source, force bool) error {
-	return writeSidecar(ctx, op, src, force)
+// ArtNeedsLocal is why the API mode migrates no artwork: the images go into ply's
+// data folder, which the local mode writes.
+const ArtNeedsLocal = "artwork needs the local mode (leave out -ply-url)"
+
+// Art is not done over the API (ArtNeedsLocal); runAPI marks the art ops skipped.
+func (c *PlyClient) Art(context.Context, Op, plex.Source) error {
+	return skipped(ArtNeedsLocal)
 }

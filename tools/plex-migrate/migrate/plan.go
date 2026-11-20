@@ -9,6 +9,7 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 
+	"ply/internal/metadata"
 	"ply/tools/plex-migrate/plex"
 )
 
@@ -44,7 +45,7 @@ func (m PathMap) Map(p string) string {
 
 // normPath is the join key: NFC-normalised and cleaned, so a macOS NFD path on
 // one side matches the NFC path on the other. The original path is kept for
-// writing sidecars to the real on-disk location.
+// looking for sidecars at the real on-disk location.
 func normPath(p string) string { return norm.NFC.String(filepath.Clean(p)) }
 
 type OpType string
@@ -60,22 +61,23 @@ const (
 	OpWatched      OpType = "watched"
 )
 
-// Op is one planned migration step. Skip marks it already satisfied (an existing
-// sidecar, no id to match, no watch state) so apply leaves it alone.
+// Op is one planned migration step. Skip marks one apply leaves alone (no image
+// in Plex, a sidecar that ply shows anyway), with the Reason.
 type Op struct {
-	Type        OpType
-	Plex        plex.Item
-	Slot        string // "poster" | "art" for art ops
-	PlyID       int64
-	PlyShow     string
-	Target      string // sidecar path for art ops
-	PositionSec float64
-	DurationSec float64
-	Watched     bool
-	TMDB        int64
-	IMDb        string
-	Skip        bool
-	Reason      string
+	Type    OpType
+	Plex    plex.Item
+	Slot    string // art ops: Plex's "poster" | "art" (backdrop)
+	PlyID   int64  // the ply item: a film, an episode
+	PlyShow string // the ply show, for a show's, season's or episode's art
+	// Season and Episode are the slot of a season poster or an episode still, as ply
+	// numbers it.
+	Season, Episode int
+	PositionSec     float64
+	DurationSec     float64
+	Watched         bool
+	Refs            []metadata.Ref // match ops: the ids to try, in order (matchRefs)
+	Skip            bool
+	Reason          string
 }
 
 type Stats struct {
@@ -89,12 +91,24 @@ type Plan struct {
 	Unmatched []string // Plex files with no ply item at the (mapped) path
 }
 
-// BuildPlan joins the Plex library to ply by path and lists what would move.
-// force makes art ops overwrite existing sidecars; otherwise they are skipped.
-func BuildPlan(ctx context.Context, src plex.Source, plyItems []PlyItem, pm PathMap, force bool) (*Plan, error) {
+// BuildPlan joins the Plex library to ply by path and lists what would move. It
+// reads each title's folder (for sidecar art), which takes a while on a network
+// share: prog gets a step per title.
+func BuildPlan(ctx context.Context, src plex.Source, plyItems []PlyItem, pm PathMap, prog Progress) (*Plan, error) {
+	prog.say("Comparing Plex's library with ply's…")
 	plexItems, err := src.Items(ctx)
 	if err != nil {
 		return nil, err
+	}
+	titles, compared := 0, 0
+	for _, it := range plexItems {
+		if it.Kind == plex.Movie || it.Kind == plex.Show {
+			titles++
+		}
+	}
+	compare := func() {
+		prog.step(compared, titles, "titles compared")
+		compared++
 	}
 	byPath := make(map[string]PlyItem, len(plyItems))
 	for _, it := range plyItems {
@@ -115,7 +129,8 @@ func BuildPlan(ctx context.Context, src plex.Source, plyItems []PlyItem, pm Path
 	for _, it := range plexItems {
 		switch it.Kind {
 		case plex.Movie:
-			p.buildMovie(it, join, force)
+			compare()
+			p.buildMovie(it, join)
 		case plex.Show:
 			// handled after episodes/seasons are collected
 		case plex.Season:
@@ -128,26 +143,44 @@ func BuildPlan(ctx context.Context, src plex.Source, plyItems []PlyItem, pm Path
 	}
 	for _, show := range plexItems {
 		if show.Kind == plex.Show {
+			compare()
 			p.Stats.PlexShows++
-			p.buildShow(show, episodes, seasons, join, force)
+			p.buildShow(show, episodes, seasons, join)
 		}
 	}
 	return p, nil
 }
 
-func (p *Plan) artOp(t OpType, it plex.Item, slot, target string, exists bool, force bool) {
-	op := Op{Type: t, Plex: it, Slot: slot, Target: target}
-	if it.PosterURL == "" && slot == "poster" {
+// artOp plans copying the image Plex selected for op's slot into ply. A slot with
+// sidecar artwork next to the media is skipped: ply shows the sidecar over any
+// other picture, so the copy would never be seen.
+func (p *Plan) artOp(op Op, sidecar bool) {
+	switch {
+	case op.Slot == "poster" && op.Plex.PosterURL == "":
 		op.Skip, op.Reason = true, "no poster in Plex"
-	} else if it.ArtURL == "" && slot == "art" {
+	case op.Slot == "art" && op.Plex.ArtURL == "":
 		op.Skip, op.Reason = true, "no backdrop in Plex"
-	} else if exists && !force {
-		op.Skip, op.Reason = true, "sidecar already present"
+	case sidecar:
+		op.Skip, op.Reason = true, "a sidecar is there (ply shows it)"
 	}
 	p.Ops = append(p.Ops, op)
 }
 
-func (p *Plan) buildMovie(it plex.Item, join func([]string) []PlyItem, force bool) {
+func isArt(t OpType) bool {
+	return t == OpPoster || t == OpBackdrop || t == OpSeasonPoster || t == OpEpisodeStill
+}
+
+// SkipArt marks the art ops skipped, for why (the API mode cannot write ply's data
+// folder).
+func (p *Plan) SkipArt(why string) {
+	for i := range p.Ops {
+		if op := &p.Ops[i]; isArt(op.Type) && !op.Skip {
+			op.Skip, op.Reason = true, why
+		}
+	}
+}
+
+func (p *Plan) buildMovie(it plex.Item, join func([]string) []PlyItem) {
 	p.Stats.PlexMovies++
 	joined := join(it.Files)
 	if len(joined) == 0 {
@@ -156,17 +189,16 @@ func (p *Plan) buildMovie(it plex.Item, join func([]string) []PlyItem, force boo
 	}
 	p.Stats.JoinedMovies++
 	first := joined[0]
-	if !it.IDs.Empty() {
-		p.Ops = append(p.Ops, Op{Type: OpMatchMovie, Plex: it, PlyID: first.ID, TMDB: it.IDs.TMDB, IMDb: it.IDs.IMDb})
+	if refs := matchRefs(it.IDs, false); len(refs) > 0 {
+		p.Ops = append(p.Ops, Op{Type: OpMatchMovie, Plex: it, PlyID: first.ID, Refs: refs})
 	}
-	for _, ply := range joined {
-		p.artOp(OpPoster, it, "poster", moviePosterTarget(ply.Path), hasMoviePoster(ply.Path), force)
-		p.artOp(OpBackdrop, it, "art", movieBackdropTarget(ply.Path), hasMovieBackdrop(ply.Path), force)
-	}
+	// The art is the title's: one poster and one backdrop, whatever its versions.
+	p.artOp(Op{Type: OpPoster, Plex: it, Slot: "poster", PlyID: first.ID}, hasMoviePoster(first.Path))
+	p.artOp(Op{Type: OpBackdrop, Plex: it, Slot: "art", PlyID: first.ID}, hasMovieBackdrop(first.Path))
 	p.watchOps(first, it)
 }
 
-func (p *Plan) buildShow(show plex.Item, episodes, seasons []plex.Item, join func([]string) []PlyItem, force bool) {
+func (p *Plan) buildShow(show plex.Item, episodes, seasons []plex.Item, join func([]string) []PlyItem) {
 	// A representative joined episode gives the ply show name and folder.
 	var rep *PlyItem
 	var showFolder string
@@ -180,19 +212,19 @@ func (p *Plan) buildShow(show plex.Item, episodes, seasons []plex.Item, join fun
 			break
 		}
 	}
-	if rep != nil && !show.IDs.Empty() {
-		p.Ops = append(p.Ops, Op{Type: OpMatchShow, Plex: show, PlyShow: rep.Show, TMDB: show.IDs.TMDB, IMDb: show.IDs.IMDb})
+	if refs := matchRefs(show.IDs, true); rep != nil && len(refs) > 0 {
+		p.Ops = append(p.Ops, Op{Type: OpMatchShow, Plex: show, PlyShow: rep.Show, Refs: refs})
 	}
 	if rep != nil {
-		p.artOp(OpPoster, show, "poster", showPosterTarget(showFolder), hasShowPoster(showFolder), force)
-		p.Ops[len(p.Ops)-1].PlyShow = rep.Show
+		p.artOp(Op{Type: OpPoster, Plex: show, Slot: "poster", PlyShow: rep.Show}, hasShowPoster(showFolder))
+		p.artOp(Op{Type: OpBackdrop, Plex: show, Slot: "art", PlyShow: rep.Show}, hasShowBackdrop(showFolder))
 	}
 	for _, se := range seasons {
 		if se.Show != show.Title || rep == nil {
 			continue
 		}
-		p.artOp(OpSeasonPoster, se, "poster", seasonPosterTarget(showFolder, se.Season), hasSeasonPoster(showFolder, se.Season), force)
-		p.Ops[len(p.Ops)-1].PlyShow = rep.Show
+		p.artOp(Op{Type: OpSeasonPoster, Plex: se, Slot: "poster", PlyShow: rep.Show, Season: se.Season},
+			hasSeasonPoster(showFolder, se.Season))
 	}
 	for _, ep := range episodes {
 		if ep.Show != show.Title {
@@ -205,7 +237,8 @@ func (p *Plan) buildShow(show plex.Item, episodes, seasons []plex.Item, join fun
 		}
 		p.Stats.JoinedEpisodes++
 		ply := joined[0]
-		p.artOp(OpEpisodeStill, ep, "poster", episodeStillTarget(ply.Path), hasEpisodeStill(ply.Path), force)
+		p.artOp(Op{Type: OpEpisodeStill, Plex: ep, Slot: "poster", PlyID: ply.ID, PlyShow: ply.Show,
+			Season: ply.Season, Episode: ply.Episode}, hasEpisodeStill(ply.Path))
 		p.watchOps(ply, ep)
 	}
 }
