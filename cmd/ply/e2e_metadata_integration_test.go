@@ -221,11 +221,7 @@ func waitFor(t *testing.T, what string, timeout time.Duration, fn func() bool) t
 // person endpoint lists the file, images are served, a file dropped in the
 // media folder appears matched by itself, and the shutdown is clean.
 func TestEndToEndMetadata(t *testing.T) {
-	for _, bin := range []string{"ffmpeg", "ffprobe"} {
-		if _, err := exec.LookPath(bin); err != nil {
-			t.Skipf("%s not found on PATH", bin)
-		}
-	}
+	needFFmpeg(t)
 	base := t.TempDir()
 	media := filepath.Join(base, "media root")
 	data := filepath.Join(base, "data dir", "ply data")

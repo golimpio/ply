@@ -26,10 +26,7 @@ func (f FFprobe) Probe(ctx context.Context, path string) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	bin := f.Bin
-	if bin == "" {
-		bin = "ffprobe"
-	}
+	bin := orName(f.Bin, "ffprobe")
 	timeout := f.Timeout
 	if timeout <= 0 {
 		timeout = 60 * time.Second

@@ -1,6 +1,10 @@
 package stream
 
-import "os"
+import (
+	"os"
+	"path/filepath"
+	"strings"
+)
 
 // jellyfinFFmpeg are the places jellyfin-ffmpeg (a build with the hardware
 // acceleration and filters Plex-like servers need) is usually installed.
@@ -22,9 +26,31 @@ func resolveFFmpeg(configured string, candidates []string) string {
 		return configured
 	}
 	for _, c := range candidates {
-		if fi, err := os.Stat(c); err == nil && fi.Mode().IsRegular() && fi.Mode().Perm()&0o111 != 0 {
+		if isExecutable(c) {
 			return c
 		}
 	}
 	return "ffmpeg"
+}
+
+// ResolveFFprobe picks the ffprobe binary to go with ffmpeg (ResolveFFmpeg's
+// pick). An explicit choice is used as given; otherwise, when ffmpeg is a path,
+// the ffprobe next to it if there is one (FFmpeg's builds ship the two together,
+// and jellyfin-ffmpeg puts neither on PATH), else "ffprobe" from PATH.
+func ResolveFFprobe(configured, ffmpeg string) string {
+	if configured != "" && configured != "ffprobe" {
+		return configured
+	}
+	if strings.ContainsRune(ffmpeg, filepath.Separator) || strings.ContainsRune(ffmpeg, '/') {
+		next := filepath.Join(filepath.Dir(ffmpeg), "ffprobe"+filepath.Ext(ffmpeg)) // ffprobe.exe beside ffmpeg.exe
+		if isExecutable(next) {
+			return next
+		}
+	}
+	return "ffprobe"
+}
+
+func isExecutable(path string) bool {
+	fi, err := os.Stat(path)
+	return err == nil && fi.Mode().IsRegular() && fi.Mode().Perm()&0o111 != 0
 }

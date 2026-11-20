@@ -6,21 +6,30 @@ import (
 	"testing"
 )
 
-// TestRunVersion runs the shortest command line there is: the logo on a terminal,
-// then the version on stdout, and no server (nor a directory created).
-func TestRunVersion(t *testing.T) {
-	// -version reads none of these, but Parse does, and a regression that falls
-	// through to the server must not reach the real home either.
+// isolateRun points everything run reads from the environment at a new temporary
+// home, so that a test of run never reaches the real one, and returns that home.
+// The log directory is <home>/log.
+func isolateRun(t *testing.T) string {
+	t.Helper()
 	home := t.TempDir()
-	data, logDir := filepath.Join(home, "data"), filepath.Join(home, "log")
 	for k, v := range map[string]string{
 		"HOME": home, "XDG_DATA_HOME": filepath.Join(home, "xdg-data"),
-		"XDG_STATE_HOME": filepath.Join(home, "xdg-state"), "PLY_LOG_DIR": logDir,
+		"XDG_STATE_HOME": filepath.Join(home, "xdg-state"), "PLY_LOG_DIR": filepath.Join(home, "log"),
 		"PLY_METADATA": "", "PLY_METADATA_REFRESH": "", "PLY_METADATA_LANGUAGE": "",
 		"PLY_MAX_STREAMS": "", "PLY_MAX_TRANSCODES": "", "PLY_LOG_STDERR": "",
 	} {
 		t.Setenv(k, v)
 	}
+	return home
+}
+
+// TestRunVersion runs the shortest command line there is: the logo on a terminal,
+// then the version on stdout, and no server (nor a directory created).
+func TestRunVersion(t *testing.T) {
+	// -version reads none of these, but Parse does, and a regression that falls
+	// through to the server must not reach the real home either.
+	home := isolateRun(t)
+	data, logDir := filepath.Join(home, "data"), filepath.Join(home, "log")
 	// run writes to os.Stdout and os.Stderr directly, and main reads the real
 	// terminal: this test takes both over, and says itself whether stderr is one.
 	oldOut, oldErr, oldArgs := os.Stdout, os.Stderr, os.Args

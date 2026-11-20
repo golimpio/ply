@@ -16,6 +16,7 @@ import (
 // ply -stop and ply -stop -force stop the ply that runs with the same data directory, token or
 // not, and wait for it to exit; with none running they say so.
 func TestEndToEndStop(t *testing.T) {
+	needFFmpeg(t)
 	base := t.TempDir()
 	data := filepath.Join(base, "data")
 	tmp := filepath.Join(base, "tmp")

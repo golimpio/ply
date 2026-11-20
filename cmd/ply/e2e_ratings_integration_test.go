@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -254,11 +253,7 @@ func sourcesOf(rs []ratingEntry) []string {
 // cards show the primary source or the first there is, the lists sort and filter by rating, the key
 // and the datasets stay where they belong, and the shutdown is clean.
 func TestEndToEndRatings(t *testing.T) {
-	for _, bin := range []string{"ffmpeg", "ffprobe"} {
-		if _, err := exec.LookPath(bin); err != nil {
-			t.Skipf("%s not found on PATH", bin)
-		}
-	}
+	needFFmpeg(t)
 	base := t.TempDir()
 	movies := filepath.Join(base, "media", "Movies")
 	shows := filepath.Join(base, "media", "Shows")
@@ -521,11 +516,7 @@ func TestEndToEndRatings(t *testing.T) {
 // lookups on is the control (the dataset and MDBList are asked), and the second, on the same data,
 // with -metadata=false, asks nothing of anyone, while the ratings it already has are still shown.
 func TestEndToEndRatingsPrivacy(t *testing.T) {
-	for _, bin := range []string{"ffmpeg", "ffprobe"} {
-		if _, err := exec.LookPath(bin); err != nil {
-			t.Skipf("%s not found on PATH", bin)
-		}
-	}
+	needFFmpeg(t)
 	base := t.TempDir()
 	movies := filepath.Join(base, "media", "Movies")
 	data := filepath.Join(base, "data dir", "ply data")

@@ -151,11 +151,7 @@ func waitDead(t *testing.T, ffmpegs []procInfo, within time.Duration, from time.
 // that is running. A ply that starts later, with another TMPDIR, then has nothing
 // left to kill.
 func TestKillMinus9LeavesNoFFmpeg(t *testing.T) {
-	for _, bin := range []string{"ffmpeg", "ffprobe"} {
-		if _, err := exec.LookPath(bin); err != nil {
-			t.Skipf("%s not found on PATH", bin)
-		}
-	}
+	needFFmpeg(t)
 	base := t.TempDir()
 	media := filepath.Join(base, "media")
 	bin := buildPly(t, base)
@@ -296,13 +292,8 @@ func TestRegistrySweepFindsAnOrphanFromAnotherTmpdir(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("only macOS can leave an orphan: Linux kills the ffmpeg with its parent")
 	}
-	if _, err := exec.LookPath("ffprobe"); err != nil {
-		t.Skip("ffprobe not found on PATH")
-	}
 	// The remux needs the keyframe index of a real file; ffmpeg itself is the stand-in.
-	if _, err := exec.LookPath("ffmpeg"); err != nil {
-		t.Skip("ffmpeg not found on PATH")
-	}
+	needFFmpeg(t)
 	base := t.TempDir()
 	media := filepath.Join(base, "media")
 	bin := buildPly(t, base)
@@ -396,11 +387,7 @@ func TestRegistrySweepFindsAnOrphanFromAnotherTmpdir(t *testing.T) {
 // the other is a request for a sidecar, which a viewer waits for; and a request for the container's
 // track joins the first. Running or suspended (a play holds it), they are gone within killWithin.
 func TestKillMinus9LeavesNoSubtitleFFmpeg(t *testing.T) {
-	for _, bin := range []string{"ffmpeg", "ffprobe"} {
-		if _, err := exec.LookPath(bin); err != nil {
-			t.Skipf("%s not found on PATH", bin)
-		}
-	}
+	needFFmpeg(t)
 	base := t.TempDir()
 	media := filepath.Join(base, "media")
 	bin := buildPly(t, base)

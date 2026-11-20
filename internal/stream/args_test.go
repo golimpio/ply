@@ -1,6 +1,7 @@
 package stream
 
 import (
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -234,6 +235,40 @@ func TestResolveFFmpeg(t *testing.T) {
 	}
 	if got := resolveFFmpeg("ffmpeg", []string{dir}); got != "ffmpeg" {
 		t.Errorf("a directory is not a binary: %q", got)
+	}
+}
+
+// ffprobe goes with the ffmpeg in use: the one next to it when ffmpeg is a path
+// (jellyfin-ffmpeg ships both, on no PATH), else PATH's; a choice is kept.
+func TestResolveFFprobe(t *testing.T) {
+	dir := t.TempDir()
+	ffmpeg, ffprobe := dir+"/ffmpeg", dir+"/ffprobe"
+	if err := writeExecutable(ffmpeg, "#!/bin/sh\n"); err != nil {
+		t.Fatal(err)
+	}
+	// Positive control for the case below: no ffprobe beside it yet, so PATH's.
+	if got := ResolveFFprobe("ffprobe", ffmpeg); got != "ffprobe" {
+		t.Errorf("no ffprobe beside ffmpeg = %q, want PATH's", got)
+	}
+	if err := writeExecutable(ffprobe, "#!/bin/sh\n"); err != nil {
+		t.Fatal(err)
+	}
+	for _, configured := range []string{"ffprobe", ""} {
+		if got := ResolveFFprobe(configured, ffmpeg); got != ffprobe {
+			t.Errorf("default %q beside %s = %q, want %q", configured, ffmpeg, got, ffprobe)
+		}
+	}
+	if got := ResolveFFprobe("/opt/mine/ffprobe", ffmpeg); got != "/opt/mine/ffprobe" {
+		t.Errorf("explicit choice overridden: %q", got)
+	}
+	if got := ResolveFFprobe("ffprobe", "ffmpeg"); got != "ffprobe" {
+		t.Errorf("ffmpeg from PATH = %q, want PATH's ffprobe", got)
+	}
+	if err := os.Chmod(ffprobe, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := ResolveFFprobe("ffprobe", ffmpeg); got != "ffprobe" {
+		t.Errorf("a file that is not executable = %q, want PATH's", got)
 	}
 }
 

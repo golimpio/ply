@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -53,11 +52,7 @@ func reviewFlag(t *testing.T, dbPath, show string) bool {
 // scan does not bring them back), add it back (the progress comes back, and so
 // does the title the person fixed by hand).
 func TestEndToEndLibraryFolderLifecycle(t *testing.T) {
-	for _, bin := range []string{"ffmpeg", "ffprobe"} {
-		if _, err := exec.LookPath(bin); err != nil {
-			t.Skipf("%s not found on PATH", bin)
-		}
-	}
+	needFFmpeg(t)
 	base := t.TempDir()
 	lib := filepath.Join(base, "lib")
 	data := filepath.Join(base, "data dir", "ply data")
@@ -276,11 +271,7 @@ func TestEndToEndLibraryFolderLifecycle(t *testing.T) {
 // scan finds files. The scan guesses it, the guess is stored (Settings shows it as
 // guessed), the files are read as that type, and the next start keeps all of it.
 func TestEndToEndMediaFolderIsGuessed(t *testing.T) {
-	for _, bin := range []string{"ffmpeg", "ffprobe"} {
-		if _, err := exec.LookPath(bin); err != nil {
-			t.Skipf("%s not found on PATH", bin)
-		}
-	}
+	needFFmpeg(t)
 	base := t.TempDir()
 	media := filepath.Join(base, "media")
 	data := filepath.Join(base, "data")
@@ -375,11 +366,7 @@ func TestEndToEndMediaFolderIsGuessed(t *testing.T) {
 // TestEndToEndFlagChangesTheType: a folder given with -movies at one start and -shows
 // at the next keeps its items and has them read again as episodes.
 func TestEndToEndFlagChangesTheType(t *testing.T) {
-	for _, bin := range []string{"ffmpeg", "ffprobe"} {
-		if _, err := exec.LookPath(bin); err != nil {
-			t.Skipf("%s not found on PATH", bin)
-		}
-	}
+	needFFmpeg(t)
 	base := t.TempDir()
 	lib := filepath.Join(base, "lib")
 	data := filepath.Join(base, "data")
@@ -437,11 +424,7 @@ func TestEndToEndFlagChangesTheType(t *testing.T) {
 // upgraded. The guess is stored and shown as guessed; the episodes stay episodes of
 // their show, with their progress and the show's match that a person fixed.
 func TestEndToEndMixedMediaFolderUpgrade(t *testing.T) {
-	for _, bin := range []string{"ffmpeg", "ffprobe"} {
-		if _, err := exec.LookPath(bin); err != nil {
-			t.Skipf("%s not found on PATH", bin)
-		}
-	}
+	needFFmpeg(t)
 	base := t.TempDir()
 	media := filepath.Join(base, "media")
 	data := filepath.Join(base, "data")

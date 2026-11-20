@@ -407,6 +407,13 @@ Listen first (supports `:0`), then advertise `_ply._tcp` with the real port, TXT
 - Playlist URL `/api/sessions/<sid>/index.m3u8`; with a token configured every URI in the playlist carries `?token=`.
   `Playback.startSec` echoes the requested resume position; stream time 0 = file time 0.
 - ffmpeg binary: jellyfin-ffmpeg if installed, else PATH; `-ffmpeg`/`-ffprobe` override. Always a subprocess.
+  ffprobe without `-ffprobe`: the one beside that ffmpeg when ffmpeg is a path (jellyfin-ffmpeg and the static
+  builds ship the two together, on no PATH), else PATH's (`stream.ResolveFFprobe`).
+  Before it makes anything, ply runs `ffmpeg -version` and `ffprobe -version` (`probe.CheckPrograms`, 10 s
+  each) and does not start if one is missing or cannot start, saying which, why (not on PATH, no such file,
+  not executable, the first line it printed, e.g. a dyld error) and how to fix it (install FFmpeg, or the
+  flag). plex-migrate checks ffprobe the same way before its scan. Every external program a ply binary
+  needs is checked this way, up front, not discovered once per file or play.
 - **Transcode (M4)** (`internal/hwaccel`). At startup (in the background) ply lists `-encoders`, `-hwaccels`,
   `-filters` and runs a real 1-frame lavfi test encode (10 s timeout) per candidate: macOS `h264_videotoolbox`;
   Linux `h264_vaapi` (`/dev/dri/renderD128`), `h264_qsv`, `h264_nvenc`; else `libx264 -preset veryfast -crf 21`.

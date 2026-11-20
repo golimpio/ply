@@ -65,6 +65,7 @@ func (c *client) folders() map[string]folderJSON {
 // folders next to it, a type changed by a flag, and a restart that keeps the
 // folders added from the page.
 func TestEndToEndFolders(t *testing.T) {
+	needFFmpeg(t)
 	base := t.TempDir()
 	data := filepath.Join(base, "data")
 	tmp := filepath.Join(base, "tmp")

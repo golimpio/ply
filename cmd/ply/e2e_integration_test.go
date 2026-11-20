@@ -35,17 +35,24 @@ const (
 	episodeSeconds = 900
 )
 
+// needFFmpeg skips a test that starts ply when ffmpeg or ffprobe is not on PATH:
+// ply does not start without them.
+func needFFmpeg(t *testing.T) {
+	t.Helper()
+	for _, bin := range []string{"ffmpeg", "ffprobe"} {
+		if _, err := exec.LookPath(bin); err != nil {
+			t.Skipf("%s not found on PATH", bin)
+		}
+	}
+}
+
 const srt = "1\n00:00:01,000 --> 00:00:02,500\nOlá, ply\n\n2\n00:00:03,000 --> 00:00:04,000\nSecond cue\n"
 
 // TestEndToEnd runs the real binary the way a user would: a data directory
 // with a space in its name, a token, an ephemeral port, real ffmpeg. It ends
 // with SIGTERM and checks that nothing is left behind.
 func TestEndToEnd(t *testing.T) {
-	for _, bin := range []string{"ffmpeg", "ffprobe"} {
-		if _, err := exec.LookPath(bin); err != nil {
-			t.Skipf("%s not found on PATH", bin)
-		}
-	}
+	needFFmpeg(t)
 	base := t.TempDir()
 	media := filepath.Join(base, "media root")
 	data := filepath.Join(base, "data dir", "ply data")

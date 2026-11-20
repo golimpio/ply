@@ -90,6 +90,13 @@ func run(terminal bool) error {
 	if cfg.Stop {
 		return stopRunning(context.Background(), cfg, os.Stderr)
 	}
+	// ffmpeg and ffprobe first, before anything is made: without them nothing is
+	// scanned or played, and each file would fail on its own.
+	ffmpegBin := stream.ResolveFFmpeg(cfg.FFmpeg)
+	ffprobeBin := stream.ResolveFFprobe(cfg.FFprobe, ffmpegBin)
+	if err := probe.CheckPrograms(context.Background(), probe.FFmpegProgram(ffmpegBin), probe.FFprobeProgram(ffprobeBin)); err != nil {
+		return err
+	}
 	log, closeLog, isInteractive := setupLogger(cfg)
 	defer closeLog()
 	if cfg.ScanIntervalSet {
@@ -153,7 +160,6 @@ func run(terminal bool) error {
 		return fmt.Errorf("control key: %w", err)
 	}
 
-	ffmpegBin := stream.ResolveFFmpeg(cfg.FFmpeg)
 	// Probing the GPU takes a moment: do it in the background, playback
 	// requests wait for the result if they need it.
 	hw := hwaccel.Start(ctx, hwaccel.Options{FFmpeg: ffmpegBin, Mode: cfg.HWAccel, Logger: log})
@@ -165,7 +171,7 @@ func run(terminal bool) error {
 	}
 	streams, err := stream.NewManager(stream.Options{
 		FFmpeg:      ffmpegBin,
-		FFprobe:     cfg.FFprobe,
+		FFprobe:     ffprobeBin,
 		Data:        cfg.Data,
 		Reaper:      self,
 		IdleTimeout: cfg.StreamIdle,
@@ -227,7 +233,7 @@ func run(terminal bool) error {
 	if len(roots) == 0 {
 		log.Warn("no library folders yet; add one in Settings (or start ply with -movies, -shows or -media)")
 	}
-	prober := probe.FFprobe{Bin: cfg.FFprobe, Niceness: scanNice}
+	prober := probe.FFprobe{Bin: ffprobeBin, Niceness: scanNice}
 	scanner := library.NewScanner(ctx, st, prober, rootPaths(roots), log)
 	scanner.SetSettle(library.DefaultSettle)
 

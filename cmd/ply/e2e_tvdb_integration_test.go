@@ -9,7 +9,6 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -194,11 +193,7 @@ type showView struct {
 // episode order is changed and the files find other episodes; the TVDB key and the images stay
 // where they belong; and the shutdown is clean.
 func TestEndToEndTVDB(t *testing.T) {
-	for _, bin := range []string{"ffmpeg", "ffprobe"} {
-		if _, err := exec.LookPath(bin); err != nil {
-			t.Skipf("%s not found on PATH", bin)
-		}
-	}
+	needFFmpeg(t)
 	base := t.TempDir()
 	movies := filepath.Join(base, "media", "Movies")
 	shows := filepath.Join(base, "media", "Shows")
