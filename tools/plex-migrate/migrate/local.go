@@ -243,25 +243,47 @@ func (t *LocalTarget) Art(ctx context.Context, op Op, src plex.Source) error {
 // titleOf returns the ply title an op is about: the film's, or the show's (for a
 // show, season or episode); 0 when it is not matched.
 func titleOf(ctx context.Context, st *store.Store, op Op) (int64, error) {
-	id, _, err := matchOf(ctx, st, op)
-	return id, err
+	t, _, err := matchOf(ctx, st, op)
+	return t.ID, err
 }
 
-// matchOf is titleOf with the state of the match (store.MatchManual for a
-// person's choice).
-func matchOf(ctx context.Context, st *store.Store, op Op) (titleID int64, state string, err error) {
+// matchOf returns the title op's item or show is matched to, and the state of the
+// match (store.MatchManual for a person's choice). The title is the zero Title when
+// there is none, or when it is of local files alone (no TMDB or TVDB id,
+// metadata.HasRemote): ply keeps such a title, named from the file or its NFO
+// (which may give an IMDb id), for an item it could not match, and a match links
+// the item to another title.
+func matchOf(ctx context.Context, st *store.Store, op Op) (t store.Title, state string, err error) {
+	var titleID int64
 	if op.PlyShow == "" {
 		e, err := st.GetEntry(ctx, op.PlyID)
 		if errors.Is(err, store.ErrNotFound) {
-			return 0, "", nil
+			return t, "", nil
 		}
-		return e.TitleID, e.MatchState, err
+		if err != nil {
+			return t, "", err
+		}
+		titleID, state = e.TitleID, e.MatchState
+	} else {
+		sm, err := st.GetSeriesMatch(ctx, op.PlyShow)
+		if errors.Is(err, store.ErrNotFound) {
+			return t, "", nil
+		}
+		if err != nil {
+			return t, "", err
+		}
+		titleID, state = sm.TitleID, sm.State
 	}
-	sm, err := st.GetSeriesMatch(ctx, op.PlyShow)
-	if errors.Is(err, store.ErrNotFound) {
-		return 0, "", nil
+	if titleID == 0 {
+		return t, state, nil
 	}
-	return sm.TitleID, sm.State, err
+	if t, err = st.GetTitle(ctx, titleID); err != nil {
+		return store.Title{}, state, err
+	}
+	if !metadata.HasRemote(t) {
+		return store.Title{}, state, nil
+	}
+	return t, state, nil
 }
 
 // Close stops the metadata worker's background work.

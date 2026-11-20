@@ -20,9 +20,10 @@ const (
 
 // console writes what the tool says: lines to keep, and a status line for the
 // long steps, which a terminal shows in place and other output (a log file)
-// gets at most every logEvery. Writes through writer, the log's, end the status
-// line first, so a warning does not land in the middle of it. The prompt goes to
-// prompt (stderr), so that it is seen when the output goes to a file.
+// gets every logEvery, from the last line to keep. Writes through writer, the
+// log's, end the status line first, so a warning does not land in the middle of
+// it. The prompt goes to prompt (stderr), so that it is seen when the output goes
+// to a file.
 type console struct {
 	mu     sync.Mutex
 	out    io.Writer
@@ -50,12 +51,17 @@ func (c *console) finish() {
 	c.endStatus()
 }
 
-// Say prints a line to keep.
+// Say prints a line to keep. Not on a terminal, it also starts the wait for the
+// next status: a step that ends within logEvery of its line gets none, and a log
+// does not end on a "0%" that looks stuck.
 func (c *console) Say(line string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.endStatus()
 	fmt.Fprintln(c.out, line)
+	if !c.tty {
+		c.last = c.now()
+	}
 }
 
 // Step shows how far a long step is: done of total (0: not known) and what.

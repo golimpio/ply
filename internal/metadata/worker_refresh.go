@@ -505,7 +505,7 @@ func (w *Worker) refreshShow(ctx context.Context, p *Providers, show string) {
 // decided it.
 func (w *Worker) refreshLinked(ctx context.Context, p *Providers, titleID int64, requeue func() error) {
 	if titleID != 0 {
-		if t, err := w.o.Store.GetTitle(ctx, titleID); err == nil && hasRemote(t) {
+		if t, err := w.o.Store.GetTitle(ctx, titleID); err == nil && HasRemote(t) {
 			if p == nil {
 				return
 			}
@@ -545,7 +545,7 @@ func (w *Worker) rereadLocal(ctx context.Context, p *Providers, id int64, done m
 	if err != nil {
 		return
 	}
-	if hasRemote(t) {
+	if HasRemote(t) {
 		// Only the NFO next to the title's first file is laid over it (see
 		// refreshTitle): the other versions say nothing new about it.
 		if cards, err := w.o.Store.TitleCards(ctx, []int64{t.ID}); err == nil && cards[t.ID].ItemID == e.ID {
@@ -585,7 +585,7 @@ func (w *Worker) rereadEpisode(ctx context.Context, p *Providers, it store.Item,
 	if err != nil {
 		return
 	}
-	if hasRemote(t) {
+	if HasRemote(t) {
 		w.rereadRemoteTitle(ctx, p, t, show.NFO)
 		return
 	}

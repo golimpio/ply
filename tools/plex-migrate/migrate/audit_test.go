@@ -22,6 +22,7 @@ type auditFixture struct {
 	st                         *store.Store
 	src                        *fakeSource
 	heat, alien, jaws, ran, up int64 // the films' items
+	brazil, kes                int64 // not matched: by ply (a title named from the file), by hand
 	ops                        []Op
 }
 
@@ -61,6 +62,8 @@ func newAuditFixture(t *testing.T) *auditFixture {
 	f.jaws = item(store.Item{Kind: store.KindMovie, Title: "Jaws", Year: 1975})
 	f.ran = item(store.Item{Kind: store.KindMovie, Title: "Ran", Year: 1985})
 	f.up = item(store.Item{Kind: store.KindMovie, Title: "Up", Year: 2009})
+	f.brazil = item(store.Item{Kind: store.KindMovie, Title: "Brazil", Year: 1985})
+	f.kes = item(store.Item{Kind: store.KindMovie, Title: "Kes", Year: 1969})
 	item(store.Item{Kind: store.KindEpisode, Show: "Lost", Season: 1, Episode: 1})
 
 	pic := store.PlexImagePrefix + strings.Repeat("a", 64) + ".jpg"
@@ -78,6 +81,12 @@ func newAuditFixture(t *testing.T) *auditFixture {
 	// Matched by hand in ply to another film than Plex's.
 	cars := title(store.TitleInput{Title: store.Title{Kind: store.KindMovie, TMDBID: 920, Title: "Cars", Source: store.SourceTMDB}})
 	must(st.SetItemMatch(ctx, f.up, store.Match{TitleID: cars, State: store.MatchManual, Score: 1}))
+	// A title with no id, named from the file: ply searched and found nothing good enough.
+	// Its NFO gives the IMDb id Plex has, but no TMDB or TVDB id.
+	release := title(store.TitleInput{Title: store.Title{Kind: store.KindMovie, Title: "Brazil.1985.1080p.BluRay",
+		IMDbID: "tt0088846", Source: store.SourceNFO}})
+	must(st.SetItemMatch(ctx, f.brazil, store.Match{TitleID: release, State: store.MatchUnmatched}))
+	must(st.SetItemMatch(ctx, f.kes, store.Match{State: store.MatchManual})) // "unmatch" in ply
 	lost := title(store.TitleInput{Title: store.Title{Kind: store.KindSeries, TVDBID: 73739, Title: "Lost", Source: store.SourceTVDB},
 		Seasons: []store.Season{{Number: 1, Poster: "tvdb:/s1.jpg", Episodes: []store.Episode{
 			{Season: 1, Number: 1, Still: "tvdb:/e1.jpg"}, {Season: 1, Number: 2, Still: "tvdb:/e2.jpg"}}}}})
@@ -96,6 +105,7 @@ func newAuditFixture(t *testing.T) *auditFixture {
 	}
 	heatP, alienP, jawsP, ranP, upP := movie("1", "Heat", 1995), movie("2", "Alien", 1979), movie("3", "Jaws", 1975),
 		movie("4", "Ran", 1985), movie("5", "Up", 2009)
+	brazilP, kesP := movie("6", "Brazil", 1985), movie("7", "Kes", 1969)
 	ranP.Watch.LastViewed = time.Now().Add(-time.Hour).Unix()
 	jawsP.Watch.LastViewed = time.Now().Add(time.Hour).Unix() // ply's row is older than Plex's view
 	show := plex.Item{RatingKey: "10", Kind: plex.Show, Title: "Lost", Year: 2004}
@@ -113,6 +123,10 @@ func newAuditFixture(t *testing.T) *auditFixture {
 		{Type: OpMatchMovie, Plex: jawsP, PlyID: f.jaws, Refs: []metadata.Ref{{TMDBID: 578}, {IMDbID: "tt0073195"}}},
 		{Type: OpMatchMovie, Plex: ranP, PlyID: f.ran, Refs: []metadata.Ref{{TMDBID: 1}, {IMDbID: "tt0089881"}}},
 		{Type: OpMatchMovie, Plex: upP, PlyID: f.up, Refs: []metadata.Ref{{TMDBID: 14160}}},
+		{Type: OpMatchMovie, Plex: brazilP, PlyID: f.brazil, Refs: []metadata.Ref{{TMDBID: 68}, {IMDbID: "tt0088846"}}},
+		{Type: OpMatchMovie, Plex: kesP, PlyID: f.kes, Refs: []metadata.Ref{{TMDBID: 13384}}},
+		{Type: OpPoster, Plex: brazilP, PlyID: f.brazil, Slot: "poster"},
+		{Type: OpPoster, Plex: kesP, PlyID: f.kes, Slot: "poster"},
 		{Type: OpPoster, Plex: heatP, PlyID: f.heat, Slot: "poster"},
 		{Type: OpBackdrop, Plex: heatP, PlyID: f.heat, Slot: "art"},
 		{Type: OpBackdrop, Plex: ranP, PlyID: f.ran, Slot: "art"},
@@ -144,6 +158,10 @@ var fixtureGaps = map[string]string{
 	"match-movie Alien (1979)":    "not matched in ply",
 	"match-movie Jaws (1975)":     `matched to another title in ply: "Jaws 2", tmdb 999`,
 	"match-movie Up (2009)":       `matched by hand in ply to another title: "Cars", tmdb 920 (kept)`,
+	"match-movie Brazil (1985)":   "not matched in ply",
+	"match-movie Kes (1969)":      "left unmatched by hand in ply (kept)",
+	"poster Brazil (1985)":        "not matched in ply",
+	"poster Kes (1969)":           "left unmatched by hand in ply (kept)",
 	"match-show Nope":             "not matched in ply",
 	"backdrop Heat (1995)":        "ply shows another picture, not Plex's",
 	"poster Alien (1979)":         "not matched in ply",
@@ -191,7 +209,7 @@ func TestAudit(t *testing.T) {
 			}
 		}
 	}
-	checked := map[OpType]int{OpMatchMovie: 5, OpPoster: 3, OpBackdrop: 2, OpMatchShow: 2, OpSeasonPoster: 2,
+	checked := map[OpType]int{OpMatchMovie: 7, OpPoster: 5, OpBackdrop: 2, OpMatchShow: 2, OpSeasonPoster: 2,
 		OpEpisodeStill: 3, OpWatched: 4, OpProgress: 5}
 	if !maps.Equal(r.Checked, checked) {
 		t.Errorf("checked = %v, want %v (the skipped op is not checked)", r.Checked, checked)
@@ -200,8 +218,10 @@ func TestAudit(t *testing.T) {
 	out := r.Render()
 	for _, line := range []string{
 		"Plex files with no item in ply: 1",
-		"  match-movie          5        2        1",
-		"\nmatch-movie, not matched in ply (1):\n  Alien (1979)\n",
+		"  match-movie          7        3        2",
+		"\nmatch-movie, not matched in ply (2):\n  Alien (1979)\n  Brazil (1985)\n",
+		// The art of titles listed as not matched is not listed again: it comes with their match.
+		"\nposter, not matched in ply (2): of titles listed above, comes over with their match\n\n",
 		"\nPlex files with no item in ply (1):\n  /plex/Gone (2001).mkv\n",
 	} {
 		if !strings.Contains(out, line) {
@@ -209,10 +229,41 @@ func TestAudit(t *testing.T) {
 		}
 	}
 
+	// A title with no id is not one to pin art in, for the migration either.
+	for _, op := range []Op{f.ops[0], {PlyID: f.brazil}} { // control: Heat's title
+		if id, err := titleOf(context.Background(), f.st, op); err != nil || (id == 0) != (op.PlyID == f.brazil) {
+			t.Errorf("titleOf item %d = %d, %v", op.PlyID, id, err)
+		}
+	}
+
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if _, err := Audit(ctx, p, f.st, f.src, Progress{}); !errors.Is(err, context.Canceled) {
 		t.Errorf("cancelled: err = %v, want context.Canceled", err)
+	}
+}
+
+// The art of a title not matched whose match is not listed (-no-match skips the
+// matches; a Plex item with no id has none) is listed in full: it is shown nowhere
+// else. Control: the art of a title listed at its match is counted only.
+func TestRenderArtOfTitlesNotListed(t *testing.T) {
+	cop := Op{Type: OpPoster, Plex: plex.Item{Kind: plex.Movie, Title: "Cop", Year: 1988}, PlyID: 1}
+	dog := Op{Type: OpPoster, Plex: plex.Item{Kind: plex.Movie, Title: "Dog", Year: 2022}, PlyID: 2}
+	matchDog := Op{Type: OpMatchMovie, Plex: dog.Plex, PlyID: 2}
+	r := &AuditReport{Checked: map[OpType]int{OpPoster: 2, OpMatchMovie: 1},
+		Gaps: []Gap{{Op: matchDog, Why: notMatched}, {Op: cop, Why: notMatched}, {Op: dog, Why: notMatched}}}
+	out := r.Render()
+	for _, line := range []string{
+		"\nposter, not matched in ply (1): of titles listed above, comes over with their match\n",
+		"\nposter, not matched in ply (1):\n  Cop (1988)\n",
+		"  poster               2        2        0",
+	} {
+		if !strings.Contains(out, line) {
+			t.Errorf("report lacks %q:\n%s", line, out)
+		}
+	}
+	if strings.Count(out, "Dog (2022)") != 1 {
+		t.Errorf("Dog listed %d times, want once (at its match):\n%s", strings.Count(out, "Dog (2022)"), out)
 	}
 }
 

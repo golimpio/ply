@@ -60,7 +60,9 @@ func TestConsoleTerminal(t *testing.T) {
 }
 
 // Not a terminal (a log file): a status is a line of its own, at most every
-// logEvery, and no control characters are written.
+// logEvery, and no control characters are written. A line to keep starts the
+// wait again: a step done within logEvery of it shows no status, so the log
+// does not end on a "0/N (0%)" that looks stuck.
 func TestConsoleNotTerminal(t *testing.T) {
 	c, out, clock := testConsole(false)
 	c.Step(5, 0, "folders read")
@@ -68,8 +70,11 @@ func TestConsoleNotTerminal(t *testing.T) {
 	c.Step(10, 0, "folders read")
 	*clock = clock.Add(logEvery)
 	c.Step(1, 2, "files probed")
+	*clock = clock.Add(logEvery) // a status would be due now (control: "files probed" above)
 	c.Say("Scanned.")
-	want := "  5 folders read\n  1/2 (50%) files probed\nScanned.\n"
+	c.Step(0, 3, "checked")
+	c.Say("Checked.")
+	want := "  5 folders read\n  1/2 (50%) files probed\nScanned.\nChecked.\n"
 	if got := out.String(); got != want {
 		t.Errorf("output = %q, want %q", got, want)
 	}

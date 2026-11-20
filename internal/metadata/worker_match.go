@@ -88,7 +88,7 @@ func (w *Worker) adoptLocal(ctx context.Context, existing int64, in *store.Title
 	if existing == 0 {
 		return
 	}
-	if t, err := w.o.Store.GetTitle(ctx, existing); err == nil && !hasRemote(t) && t.Kind == in.Kind {
+	if t, err := w.o.Store.GetTitle(ctx, existing); err == nil && !HasRemote(t) && t.Kind == in.Kind {
 		in.ID = t.ID
 	}
 }
@@ -103,7 +103,7 @@ func (w *Worker) linkMovie(ctx context.Context, id int64, in *store.TitleInput, 
 	if err != nil && !errors.Is(err, store.ErrNotFound) && ctx.Err() == nil {
 		w.noteError(err)
 	}
-	if ok && hasRemote(in.Title) {
+	if ok && HasRemote(in.Title) {
 		w.noteNFO(titleID, nfoPath)
 	}
 	return ok
@@ -127,7 +127,7 @@ func (w *Worker) linkSeries(ctx context.Context, show string, in *store.TitleInp
 	if t, err := w.o.Store.GetTitle(ctx, titleID); err == nil && t.Source == store.SourceTVDB && in.Source != store.SourceTVDB {
 		return true, false
 	}
-	if hasRemote(in.Title) {
+	if HasRemote(in.Title) {
 		w.noteNFO(titleID, nfoPath)
 	}
 	return true, true

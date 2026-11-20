@@ -35,6 +35,11 @@ type AuditReport struct {
 // resumeSlack is how far ply's resume point may be from Plex's and still be the same.
 const resumeSlack = 5 // seconds
 
+// notMatched is the gap of an op whose title ply has not matched. The art of such
+// a title comes with its match, so Render lists the title once, at the match, when
+// it is listed there.
+const notMatched = "not matched in ply"
+
 // Audit checks, op by op, whether ply has what the plan would bring over (checkOp).
 // The ops the plan itself skips are not gaps. st and src are only read.
 func Audit(ctx context.Context, p *Plan, st *store.Store, src plex.Source, prog Progress) (*AuditReport, error) {
@@ -98,15 +103,18 @@ func checkOp(ctx context.Context, st *store.Store, src plex.Source, op Op) (Gap,
 		g.Why, g.Keep, err = watchGap(ctx, st, op)
 		return g, err
 	}
-	titleID, state, err := matchOf(ctx, st, op)
-	if err != nil || titleID == 0 {
-		g.Why = "not matched in ply"
+	t, state, err := matchOf(ctx, st, op)
+	switch {
+	case err != nil:
 		return g, err
+	case t.ID == 0 && state == store.MatchManual:
+		g.Why, g.Keep = "left unmatched by hand in ply", true
+		return g, nil
+	case t.ID == 0:
+		g.Why = notMatched
+		return g, nil
 	}
-	t, err := st.GetTitle(ctx, titleID)
-	if err != nil {
-		return g, err
-	}
+	titleID := t.ID
 	var ref string
 	switch op.Type {
 	case OpMatchMovie, OpMatchShow:
@@ -196,6 +204,14 @@ func matchesRefs(t store.Title, refs []metadata.Ref) bool {
 	return false
 }
 
+// subject names the ply film or show an op is about, the same for its match and its art.
+func subject(op Op) string {
+	if op.PlyShow != "" {
+		return "show " + op.PlyShow
+	}
+	return fmt.Sprint("item ", op.PlyID)
+}
+
 func titleIDs(t store.Title) string {
 	ids := []string{fmt.Sprintf("%q", t.Title)}
 	if t.TMDBID > 0 {
@@ -214,11 +230,22 @@ func (r *AuditReport) Render() string {
 	var b strings.Builder
 	missing, kept := map[OpType]int{}, map[OpType]int{}
 	byWhy := map[OpType]map[string][]string{}
+	waiting := map[OpType]int{} // art gaps of titles listed as not matched
+	unmatched := map[string]bool{}
+	for _, g := range r.Gaps {
+		if isMatch(g.Op.Type) && g.Why == notMatched {
+			unmatched[subject(g.Op)] = true
+		}
+	}
 	for _, g := range r.Gaps {
 		if g.Keep {
 			kept[g.Op.Type]++
 		} else {
 			missing[g.Op.Type]++
+		}
+		if isArt(g.Op.Type) && g.Why == notMatched && unmatched[subject(g.Op)] {
+			waiting[g.Op.Type]++
+			continue
 		}
 		if byWhy[g.Op.Type] == nil {
 			byWhy[g.Op.Type] = map[string][]string{}
@@ -233,6 +260,9 @@ func (r *AuditReport) Render() string {
 		}
 	}
 	for _, t := range opOrder {
+		if n := waiting[t]; n > 0 {
+			fmt.Fprintf(&b, "\n%s, %s (%d): of titles listed above, comes over with their match\n", t, notMatched, n)
+		}
 		for _, why := range slices.Sorted(maps.Keys(byWhy[t])) {
 			titles := byWhy[t][why]
 			fmt.Fprintf(&b, "\n%s, %s (%d):\n", t, why, len(titles))

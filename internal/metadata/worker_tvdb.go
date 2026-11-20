@@ -44,9 +44,9 @@ var ErrNotTVDB = errors.New("only a show from TVDB has an episode order")
 // to ask, and the title keeps what it has.
 var errSkip = errors.New("metadata: no provider for this title")
 
-// hasRemote reports whether a title has an id at TMDB or TVDB, which is to say that it
+// HasRemote reports whether a title has an id at TMDB or TVDB, which is to say that it
 // is not made of local files alone.
-func hasRemote(t store.Title) bool { return t.TMDBID != 0 || t.TVDBID != 0 }
+func HasRemote(t store.Title) bool { return t.TMDBID != 0 || t.TVDBID != 0 }
 
 // fetchSeries fetches a stored show again from where it came from: TVDB for a show of
 // TVDB, in its episode order, else TMDB. errSkip when that provider is not set up: a

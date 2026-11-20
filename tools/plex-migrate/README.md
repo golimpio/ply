@@ -111,10 +111,12 @@ is written; ply may be running): each title matched to the one Plex's ids name, 
 pinned in their slots, the watched flags and resume points (within 5 s). It prints how many of each were
 checked, are missing and are kept, then every gap grouped by reason (`not matched in ply`, `matched to
 another title in ply: …`, `ply shows another picture, not Plex's`, `watched in Plex, not in ply`, …),
-and the Plex files ply has no item for. **Missing** is what a run without `-audit` brings over. **Kept** is
-what a run leaves as ply has it: a title matched by hand in ply, a resume point from a play in ply since
-Plex's last view, a picture Plex cannot give (its bundle file is gone), a season or episode the matched
-title does not have.
+and the Plex files ply has no item for. A title ply could not match (one it named from the file or its NFO,
+with no TMDB or TVDB id) counts as not matched; the art of a title listed there is counted, not listed
+again: it comes over with its match. **Missing** is what a run without `-audit` brings over. **Kept** is what a
+run leaves as ply has it: a title matched or unmatched by hand in ply, a resume point from a play in ply
+since Plex's last view, a picture Plex cannot give (its bundle file is gone), a season or episode the
+matched title does not have.
 
 ## Prerequisites
 
