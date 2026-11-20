@@ -675,7 +675,13 @@ select.settings-input option {
   line-height: var(--lh-snug);
 }
 
-/* Detail page overview & credits layout: DRY across films (Item) and series (Show) */
+/* Detail page body & overview/credits layout: DRY across films (Item) and series (Show) */
+.detail-body {
+  padding: var(--space-1250) var(--gutter) 0;
+  max-width: var(--detail-max);
+  display: grid;
+  gap: var(--space-2000);
+}
 .about {
   display: grid;
   grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);

@@ -457,7 +457,7 @@
   --chip-gap: 0.4rem;
   --ratings-gap: var(--space-1500); /* between rating chips under a title */
   --page-max: 68rem;
-  /* The centred column of a film's or a series' page. */
+  /* The detail column's max width on a film's or a series' page. */
   --detail-max: 72rem;
   --side-nav-w: 11rem;
   --fade-edge: 2rem;

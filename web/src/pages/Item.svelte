@@ -386,7 +386,7 @@
     </div>
   </Hero>
 
-  <div class="body">
+  <div class="body detail-body">
     {#if needsReview}
       <div class="review-note" role="note">
         <Icon name="alert" />
@@ -521,7 +521,7 @@
   <CreditRails {meta} />
 
   <!-- Busy until the details are in: a scroll restored on Back waits for them (lib/router). -->
-  <div class="body" aria-busy={!detail.data && !detail.error}>
+  <div class="body detail-body" aria-busy={!detail.data && !detail.error}>
     {#if siblings.prev || siblings.next}
       <nav class="siblings" aria-label="Other episodes">
         {#if siblings.prev}
@@ -698,13 +698,6 @@
     width: 0.95em;
     height: 0.95em;
     color: var(--rating-star);
-  }
-  .body {
-    padding: var(--space-1250) var(--gutter) 0;
-    max-width: var(--detail-max);
-    margin-inline: auto; /* the detail column sits centred on a wide screen */
-    display: grid;
-    gap: var(--space-2000);
   }
   .body:last-of-type {
     padding-top: var(--shelf-pad-y);

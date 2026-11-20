@@ -268,7 +268,7 @@
   </Hero>
 
   <!-- Busy until the details are in: a scroll restored on Back waits for them (lib/router). -->
-  <div class="body" aria-busy={!detail.data && !detail.error}>
+  <div class="body detail-body" aria-busy={!detail.data && !detail.error}>
     {#if needsReview}
       <div class="review-note" role="note">
         <Icon name="alert" />
@@ -414,13 +414,6 @@
 {/if}
 
 <style>
-  .body {
-    padding: var(--space-1250) var(--gutter) 0;
-    max-width: var(--detail-max);
-    margin-inline: auto; /* the detail column sits centred on a wide screen */
-    display: grid;
-    gap: var(--space-2000);
-  }
   .cast {
     padding-bottom: var(--space-4000);
   }

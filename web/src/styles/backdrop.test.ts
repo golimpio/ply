@@ -70,6 +70,19 @@ describe('backdrop-filter in the built CSS', () => {
     expect(css).toMatch(/--season-arrow-room:calc\(/);
   });
 
+  it('the detail column stays left-aligned rather than centred on a wide screen', () => {
+    const pageContainer = rules(/(?:^|,)\.page-container(?:,|$)/);
+    // Positive control: .page-container (Settings, Activity) is centred on a wide screen.
+    expect(pageContainer.some((b) => b.includes('margin-inline:auto'))).toBe(true);
+
+    const detailBody = rules(/(?:^|,)\.detail-body(?:,|$)/);
+    expect(detailBody.length).toBeGreaterThanOrEqual(1);
+    expect(detailBody.some((b) => b.includes('max-width:var(--detail-max)'))).toBe(true);
+    for (const body of detailBody) {
+      expect(body).not.toContain('margin-inline:auto');
+    }
+  });
+
   it('no rule anywhere has the -webkit- form alone', () => {
     const lone = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => m[2].includes('-webkit-backdrop-filter') && !unprefixed(m[2])).map((m) => m[1]);
     expect(lone).toEqual([]);
