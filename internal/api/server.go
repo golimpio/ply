@@ -241,6 +241,7 @@ func New(o Options) *Server {
 	mux.HandleFunc("GET /api/images/tmdb/{size}/{file}", s.handleTMDBImage)
 	mux.HandleFunc("GET /api/images/tvdb/{size}/{path...}", s.handleTVDBImage)
 	mux.HandleFunc("GET /api/images/local/{kind}/{id}/{slot}", s.handleLocalImage)
+	mux.HandleFunc("GET /api/images/plex/{file}", s.handlePlexImage)
 	mux.HandleFunc("GET /api/metadata/search", s.handleMetadataSearch)
 	mux.HandleFunc("GET /api/metadata/preview/{kind}/{id}", s.handleTitlePreview)
 	mux.HandleFunc("GET /api/metadata/status", s.handleMetadataStatus)

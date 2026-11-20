@@ -104,18 +104,30 @@ Orphan titles/people/collections (no items left) are pruned after a scan, in one
 Moving/renaming a file keeps its item id (see Watching), so progress, match and edits survive.
 
 ## Images
-- Image refs are strings: `tmdb:/abc.jpg` (TMDB file path), `tvdb:/banners/…` (TVDB path), or
+- Image refs are strings: `tmdb:/abc.jpg` (TMDB file path), `tvdb:/banners/…` (TVDB path),
+  `plex:/<sha256>.<jpg|png|webp>` (an image imported from Plex, below), or
   `local:<item|series>:<id>:<poster|backdrop|thumb>` / `local:season:<titleId>:<season>`.
+- **Images ply holds itself** (`plex:/`): the Plex migration copies the picture Plex selected into
+  `<data>/images/plex/<sha256>.<ext>`, named by its content (`metadata.ImportPlexImage`: JPEG/PNG/WebP only,
+  20 MB cap, temp file + rename, 0644), and pins its ref in the title's poster/backdrop, the season's poster
+  or the episode's still (`Store.PinTitleArt`, `PinSeasonPoster`, `PinEpisodeStill`), over the provider's.
+  Nothing is fetched for it and nothing is written next to the media; it is served from the data folder like
+  a provider's image, and pruned like one once no slot uses it (an import younger than an hour is kept: its
+  pin may be on its way). A season's and an episode's pin is kept by season and number across a fetch that
+  writes all the seasons again (every TVDB fetch, and a manual reset: `ResetSeasons`), while the provider's own
+  art is taken fresh; a fetch in another episode order (or a wipe) renumbers them, so those pins are dropped
+  and the provider's art takes their place.
 - **Artwork is pinned (first-wins).** Once a title's poster/backdrop/logo, a season's poster or an episode's
   still is set, a rescan or metadata refresh keeps it: the provider's current image fills the slot only while it
   is empty (`UpsertTitle`, `setSeasons`). A different title is a different row, inserted with its own art; a manual
-  reset (`ResetSeasons`) or leaving TVDB renumbers from the provider and takes its art fresh. A sidecar that comes
+  reset (`ResetSeasons`) or leaving TVDB renumbers from the provider and takes its art fresh (except imported art,
+  above). A sidecar that comes
   or goes is served over the stored ref (`pickArt`), never written into it. This is what lets a custom poster — or
   one migrated from Plex — stay the picture the library shows. `locked` still protects the text fields; images are
   pinned for every title, locked or not.
 - **One current image per slot, ready to display.** The cache keeps the sizes clients actually ask for (the web's
   `srcset`, the API's per-use size), not every size and not old versions: `cache.prune` drops any
-  `images/tmdb|tvdb` file whose ref no title/season/episode/person/collection/filmography uses any more
+  `images/tmdb|tvdb|plex` file whose ref no title/season/episode/person/collection/filmography uses any more
   (`Store.LiveImageRefs`, `ImageCache.Prune`), and an `images/embedded/<id>.jpg` whose item is gone. A replaced
   poster thus leaves nothing behind. Sizes are TMDB's/TVDB's own renditions — the server does no image
   transcoding; the client picks the file for its viewport/DPR and scales it.
@@ -127,7 +139,10 @@ Moving/renaming a file keeps its item id (see Watching), so progress, match and 
   file must match `^[A-Za-z0-9_-]+\.(jpg|png|svg)$`. Served from `<data>/images/tmdb/<size>/<file>`,
   downloaded once on a miss (single-flight per file, timeout, size cap 20 MB, written via temp file + rename),
   `Cache-Control: public, max-age=31536000, immutable`. Fails → 404 (UI falls back to frame-grab art).
-- `GET /api/images/local/{kind}/{id}/{slot}` serves sidecar artwork found by the scanner (path from the DB only).
+- `GET /api/images/local/{kind}/{id}/{slot}` serves sidecar artwork found by the scanner (path from the DB only),
+  read from the media folder at each request (`no-cache`).
+- `GET /api/images/plex/{file}` serves an imported image from `<data>/images/plex` (one size: there is no
+  `{size}`), `immutable` like TMDB's; a name that is not a hash + extension is a 400.
 - After a match, the worker prefetches the poster (w500) and backdrop (w1280) so browsing is instant and keeps
   working offline; profile photos and stills are fetched lazily. After a manual match the prefetch runs in the
   background (the request is answered once the match is stored). At most 4 images are downloaded at once; a failed
@@ -262,12 +277,13 @@ in M13, `docs/M13-TRAILERS.md`.)
 poster/art in opaque per-item bundles (`Metadata/Movies|TV Shows/<hash>.bundle/Contents/_combined/posters`,
 `Uploads/posters` for custom picks), mapped by `Plug-in Support/Databases/com.plexapp.plugins.library.db`. The
 migration reads each item's selected poster/backdrop, season posters and episode stills — via the Plex API
-`/library/metadata/<id>/thumb` (with `X-Plex-Token`) or the bundle + DB — and writes them as ply sidecars next to
-the media (`poster.jpg`, `seasonNN-poster.jpg`, `<base>-thumb.jpg`, …) or imports them as pinned artwork. Because
-artwork is first-wins and local beats TMDB, a migrated poster stays the picture ply shows and is never overwritten
-by a later TMDB refresh. Match Plex items to ply titles by IMDb/TMDB id (Plex agents carry them) or title+year;
-watch state/progress migrate separately. The sidecar names above are already the Kodi/Jellyfin/Plex local-asset
-conventions, so a Plex library that used Local Media Assets needs no art import at all. The full
+`/library/metadata/<id>/thumb` (with `X-Plex-Token`) or the bundle + DB — and imports them into ply's data
+folder as pinned artwork (`plex:/` refs, Images above), not as sidecars next to the media: the media folders are
+on slow disks and a sidecar is read from them at every view, while the data folder is served with long caching.
+Because artwork is first-wins, a migrated poster stays the picture ply shows and is never overwritten by a later
+refresh. Match Plex items to ply titles by IMDb/TMDB/TVDB id (Plex agents carry them); watch state/progress
+migrate separately. A Plex library that used Local Media Assets (sidecars next to the files, the Kodi/Jellyfin
+names) needs no art import at all: ply shows those sidecars itself. The full
 implementation spec for the next agent is `docs/PLEX-MIGRATION.md`.
 
 ## HTTP API additions

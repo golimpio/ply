@@ -100,6 +100,127 @@ func TestRefreshPinsSeasonPosterAndEpisodeStill(t *testing.T) {
 	}
 }
 
+// Artwork pinned over the provider's (imported from Plex) replaces what the match
+// stored, and a refresh then keeps it like any artwork.
+func TestPinArt(t *testing.T) {
+	s, _ := openTemp(t)
+	ctx := context.Background()
+	in := tmdbSeries(1396, "Breaking Bad", 2008)
+	in.Seasons = []Season{{Number: 1, Poster: "tmdb:/s1.jpg", Episodes: []Episode{{Season: 1, Number: 1, Still: "tmdb:/e1.jpg"}}}}
+	id, err := s.UpsertTitle(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, pin := range []func() error{
+		func() error { return s.PinTitleArt(ctx, id, "poster", "plex:/p.jpg") },
+		func() error { return s.PinTitleArt(ctx, id, "backdrop", "plex:/b.jpg") },
+		func() error { return s.PinSeasonPoster(ctx, id, 1, "plex:/s1.jpg") },
+		func() error { return s.PinEpisodeStill(ctx, id, 1, 1, "plex:/e1.jpg") },
+	} {
+		if err := pin(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(when string) {
+		t.Helper()
+		got, _ := s.GetTitle(ctx, id)
+		se, _ := s.Seasons(ctx, id)
+		eps, _ := s.Episodes(ctx, id)
+		if got.Poster != "plex:/p.jpg" || got.Backdrop != "plex:/b.jpg" || len(se) != 1 || se[0].Poster != "plex:/s1.jpg" ||
+			len(eps) != 1 || eps[0].Still != "plex:/e1.jpg" {
+			t.Errorf("%s: art = %q %q %+v %+v", when, got.Poster, got.Backdrop, se, eps)
+		}
+	}
+	check("pinned")
+	if _, err := s.UpsertTitle(ctx, in); err != nil { // a refresh
+		t.Fatal(err)
+	}
+	check("after a refresh")
+
+	if err := s.PinSeasonPoster(ctx, id, 9, "plex:/s9.jpg"); err != ErrNotFound {
+		t.Errorf("a season the title does not have: %v, want ErrNotFound", err)
+	}
+	if err := s.PinEpisodeStill(ctx, id, 1, 9, "plex:/e9.jpg"); err != ErrNotFound {
+		t.Errorf("an episode the title does not have: %v, want ErrNotFound", err)
+	}
+	if err := s.PinTitleArt(ctx, id+100, "poster", "plex:/p.jpg"); err != ErrNotFound {
+		t.Errorf("an unknown title: %v, want ErrNotFound", err)
+	}
+	if err := s.PinTitleArt(ctx, id, "logo", "plex:/l.png"); err == nil {
+		t.Error("an unknown slot should be refused")
+	}
+	refs, err := s.LiveImageRefs(ctx)
+	if err != nil || !refs["plex:/p.jpg"] || !refs["plex:/e1.jpg"] {
+		t.Errorf("pinned refs are live: %v, %v", refs, err)
+	}
+}
+
+// A TVDB show's fetch writes all its seasons again (ResetSeasons): the season posters
+// and episode stills imported from Plex come back on the same numbers, while the
+// provider's own art is taken fresh. A change of episode order renumbers the
+// episodes: then the pins are dropped.
+func TestPinArtSurvivesATVDBRefresh(t *testing.T) {
+	s, _ := openTemp(t)
+	ctx := context.Background()
+	show := func(tag string) *TitleInput {
+		in := tvdbSeries(81189, "Lost")
+		in.Seasons = []Season{{Number: 1, Poster: "tvdb:/s1" + tag + ".jpg", Episodes: []Episode{
+			{Season: 1, Number: 1, Still: "tvdb:/e1" + tag + ".jpg"}, {Season: 1, Number: 2, Still: "tvdb:/e2" + tag + ".jpg"}}}}
+		in.ResetSeasons = true
+		return in
+	}
+	id, err := s.UpsertTitle(ctx, show("a"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PinSeasonPoster(ctx, id, 1, "plex:/s1.jpg"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PinEpisodeStill(ctx, id, 1, 1, "plex:/e1.jpg"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpsertTitle(ctx, show("b")); err != nil {
+		t.Fatal(err)
+	}
+	se, _ := s.Seasons(ctx, id)
+	eps, _ := s.Episodes(ctx, id)
+	if len(se) != 1 || se[0].Poster != "plex:/s1.jpg" {
+		t.Errorf("season after a TVDB refresh = %+v, want the pinned poster", se)
+	}
+	// Episode 2 is not pinned: it takes the refresh's still (the seasons really were
+	// written again).
+	if len(eps) != 2 || eps[0].Still != "plex:/e1.jpg" || eps[1].Still != "tvdb:/e2b.jpg" {
+		t.Errorf("episodes after a TVDB refresh = %+v", eps)
+	}
+
+	// Another order, as the server switches one (Worker.SetEpisodeOrder: a fetch in the
+	// new order, stored with it), renumbers the episodes: the pins are dropped.
+	dvd := show("c")
+	dvd.EpisodeOrder = OrderDVD
+	if _, err := s.UpsertTitle(ctx, dvd); err != nil {
+		t.Fatal(err)
+	}
+	se, _ = s.Seasons(ctx, id)
+	eps, _ = s.Episodes(ctx, id)
+	if len(se) != 1 || se[0].Poster != "tvdb:/s1c.jpg" || len(eps) != 2 || eps[0].Still != "tvdb:/e1c.jpg" {
+		t.Errorf("after a fetch in another order: %+v %+v, want the provider's art", se, eps)
+	}
+
+	// The same through Store.SetEpisodeOrder, then a fetch in that order.
+	if err := s.PinSeasonPoster(ctx, id, 1, "plex:/s1.jpg"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetEpisodeOrder(ctx, id, OrderAired); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpsertTitle(ctx, show("d")); err != nil {
+		t.Fatal(err)
+	}
+	if se, _ = s.Seasons(ctx, id); len(se) != 1 || se[0].Poster != "tvdb:/s1d.jpg" {
+		t.Errorf("after SetEpisodeOrder: %+v, want the provider's poster", se)
+	}
+}
+
 func TestSeasonLocalArt(t *testing.T) {
 	s, _ := openTemp(t)
 	ctx := context.Background()
@@ -161,9 +282,9 @@ func TestLiveImageRefs(t *testing.T) {
 	// One ref per UNION leg: dropping any leg from LiveImageRefs must fail this.
 	for _, want := range []string{
 		"tmdb:/p603.jpg", "tmdb:/b603.jpg", "tmdb:/l603.png", // titles
-		"tmdb:/s1.jpg",   // seasons
-		"tmdb:/e1.jpg",   // episodes
-		"tmdb:/prof.jpg", // people
+		"tmdb:/s1.jpg",                 // seasons
+		"tmdb:/e1.jpg",                 // episodes
+		"tmdb:/prof.jpg",               // people
 		"tmdb:/cp.jpg", "tmdb:/cb.jpg", // collections
 		"tmdb:/fp.jpg", "tmdb:/fb.jpg", // person_filmography
 	} {

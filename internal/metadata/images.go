@@ -95,8 +95,9 @@ type ImageOptions struct {
 }
 
 // ImageCache keeps TMDB images on disk under Dir/tmdb/<size>/<file> and TVDB
-// images under Dir/tvdb/<size>/<path>, fetched once on first use, and covers
-// extracted from media files under Dir/embedded.
+// images under Dir/tvdb/<size>/<path>, fetched once on first use, covers
+// extracted from media files under Dir/embedded, and the images imported from
+// Plex under Dir/plex (ImportPlexImage).
 type ImageCache struct {
 	dir      string
 	url      func(ctx context.Context, size, file string) (string, bool)
@@ -175,7 +176,8 @@ func (c *ImageCache) Close() {
 }
 
 // Prune drops the cached files the library no longer uses: a provider image
-// (tmdb/<size>/<file>, tvdb/<size>/<path>) whose ref is not in refs, and an
+// (tmdb/<size>/<file>, tvdb/<size>/<path>) or an imported one (plex/<file>) whose
+// ref is not in refs, and an
 // extracted cover (embedded/<id>.jpg) whose item is not in items. The current
 // poster's sizes stay; only refs that are gone lose their files, so a replaced
 // poster does not leave the old one behind. It returns how many files it removed.
@@ -198,12 +200,18 @@ func (c *ImageCache) Prune(ctx context.Context, refs map[string]bool, items map[
 				continue
 			}
 			root := filepath.Join(base, sz.Name())
-			cnt, err := c.pruneTree(ctx, root, root, prov.prefix, refs)
+			cnt, err := c.pruneTree(ctx, root, root, prov.prefix, refs, 0)
 			n += cnt
 			if err != nil {
 				return n, err
 			}
 		}
+	}
+	plex := filepath.Join(c.dir, plexDir)
+	cnt, err := c.pruneTree(ctx, plex, plex, plexRefPrefix, refs, plexPruneGrace)
+	n += cnt
+	if err != nil && !os.IsNotExist(err) {
+		return n, err
 	}
 	emb := filepath.Join(c.dir, "embedded")
 	entries, err := os.ReadDir(emb)
@@ -232,9 +240,10 @@ func (c *ImageCache) Prune(ctx context.Context, refs map[string]bool, items map[
 	return n, nil
 }
 
-// pruneTree removes the files under dir whose provider ref (prefix + the path
-// relative to root) is not in refs, descending into subdirectories (TVDB paths).
-func (c *ImageCache) pruneTree(ctx context.Context, root, dir, prefix string, refs map[string]bool) (int, error) {
+// pruneTree removes the files under dir whose ref (prefix + the path relative to
+// root) is not in refs, descending into subdirectories (TVDB paths). A file younger
+// than grace is kept: its ref may be about to be stored.
+func (c *ImageCache) pruneTree(ctx context.Context, root, dir, prefix string, refs map[string]bool, grace time.Duration) (int, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return 0, err
@@ -246,7 +255,7 @@ func (c *ImageCache) pruneTree(ctx context.Context, root, dir, prefix string, re
 		}
 		path := filepath.Join(dir, e.Name())
 		if e.IsDir() {
-			cnt, err := c.pruneTree(ctx, root, path, prefix, refs)
+			cnt, err := c.pruneTree(ctx, root, path, prefix, refs, grace)
 			n += cnt
 			if err != nil {
 				return n, err
@@ -259,6 +268,11 @@ func (c *ImageCache) pruneTree(ctx context.Context, root, dir, prefix string, re
 		}
 		if refs[prefix+filepath.ToSlash(rel)] {
 			continue
+		}
+		if grace > 0 {
+			if fi, err := e.Info(); err == nil && c.now().Sub(fi.ModTime()) < grace {
+				continue
+			}
 		}
 		if ctx.Err() != nil {
 			return n, ctx.Err()
@@ -589,6 +603,13 @@ func (c *ImageCache) fetch(ctx context.Context, target, label, dest string) (err
 	if ext := filepath.Ext(dest); !looksLike(ext, head[:hn]) {
 		return fmt.Errorf("image %s: not a %s file", label, ext)
 	}
+	return placeFile(tmp, dest)
+}
+
+// placeFile closes tmp, a complete temp file next to dest, and renames it into
+// place readable by all (CreateTemp makes it 0600), so a half-written image is
+// never served. The caller removes tmp if it fails.
+func placeFile(tmp *os.File, dest string) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
@@ -606,6 +627,8 @@ func looksLike(ext string, head []byte) bool {
 		return bytes.HasPrefix(head, []byte{0xFF, 0xD8})
 	case ".png":
 		return bytes.HasPrefix(head, []byte("\x89PNG"))
+	case ".webp":
+		return len(head) >= 12 && bytes.HasPrefix(head, []byte("RIFF")) && string(head[8:12]) == "WEBP"
 	case ".svg":
 		h := bytes.TrimLeft(bytes.TrimPrefix(head, []byte{0xEF, 0xBB, 0xBF}), " \t\r\n")
 		return bytes.HasPrefix(h, []byte("<"))

@@ -11,8 +11,41 @@ import (
 	"testing"
 	"time"
 
+	"ply/internal/metadata"
 	"ply/internal/store"
 )
+
+// Artwork imported from Plex (a "plex:/" ref) is linked without a size and served
+// from the data folder with long caching, like a provider's; nothing is fetched.
+func TestPlexImageIsServedFromTheDataFolder(t *testing.T) {
+	m := newMetaEnv(t, apiToken)
+	ref, err := metadata.ImportPlexImage(filepath.Join(m.dir, "..", "images"), jpegBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, _ := metadata.PlexFile(ref)
+	u := m.srv.imageURL(ref, "w500")
+	if !strings.Contains(u, "/api/images/plex/"+file) {
+		t.Fatalf("url = %q", u)
+	}
+	rec := m.get(u)
+	wantStatus(t, rec, 200)
+	if got := rec.Body.Bytes(); string(got) != string(jpegBytes) {
+		t.Errorf("body = %q", got)
+	}
+	h := rec.Header()
+	if h.Get("Content-Type") != "image/jpeg" || h.Get("Cache-Control") != "public, max-age=31536000, immutable" ||
+		h.Get("X-Content-Type-Options") != "nosniff" {
+		t.Errorf("headers = %v", h)
+	}
+	if m.imageHits() != 0 {
+		t.Errorf("%d downloads for an imported image", m.imageHits())
+	}
+	// Positive control above: a valid name with no file is a 404, a bad one a 400.
+	wantStatus(t, m.get("/api/images/plex/"+strings.Repeat("0", 64)+".jpg"), 404)
+	wantStatus(t, m.get("/api/images/plex/abc.jpg"), 400)
+	wantStatus(t, m.get("/api/images/plex/%2e%2e%2fx.jpg"), 400)
+}
 
 func TestTMDBImageIsDownloadedOnceAndServedWithLongCaching(t *testing.T) {
 	m := newMetaEnv(t, apiToken)

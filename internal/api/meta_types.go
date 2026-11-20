@@ -403,6 +403,13 @@ func (s *Server) imageURL(ref, size string) string {
 			return ""
 		}
 		return s.pictureURL(fmt.Sprintf("/api/images/tvdb/%s%s", size, p))
+	case strings.HasPrefix(ref, "plex:/"):
+		// One file, as Plex had it: there are no sizes (clients scale it).
+		file, ok := metadata.PlexFile(ref)
+		if !ok {
+			return ""
+		}
+		return s.pictureURL("/api/images/plex/" + file)
 	case strings.HasPrefix(ref, "local:"):
 		parts := strings.Split(ref, ":")
 		if len(parts) != 4 {

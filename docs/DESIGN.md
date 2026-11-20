@@ -271,6 +271,7 @@ bad input → 400, TMDB unreachable → 502, lookups off (no key / `-metadata=fa
 | POST | `/api/schedules/{task}/run` | (M12) queues the task now as a person's request → 204; 409 with the reason when it is blocked or already queued |
 | GET | `/api/images/tmdb/{size}/{file}` | size ∈ `w92 w185 w342 w500 w780 w1280 original`, file `^[A-Za-z0-9_-]+\.(jpg\|png\|svg)$` else 400; downloaded once into `<data>/images`, `Cache-Control: public, max-age=31536000, immutable`; not available → 404 |
 | GET | `/api/images/local/{item\|series}/{id}/{poster\|backdrop\|thumb}`, `/api/images/local/season/{titleId}/{n}` | sidecar art (path from the DB, must be a regular file whose bytes sniff as an image) or a cover extracted from the media file; `season` serves a season's sidecar poster (M6, migration 020); `no-cache` |
+| GET | `/api/images/plex/{file}` | artwork imported from Plex (`plex:/` refs, `docs/PLEX-MIGRATION.md`), held in `<data>/images/plex`; file `^[0-9a-f]{64}\.(jpg\|png\|webp)$` (the content's SHA-256) else 400, no such file → 404; one size (no `{size}`: clients scale it); `Cache-Control: public, max-age=31536000, immutable` |
 
 ```
 ItemSummary {id, kind, title, year, show, season, episode, episodeTitle, durationSec, container, videoCodec,

@@ -313,14 +313,26 @@ func upsertTitleTx(ctx context.Context, tx *sql.Tx, in *TitleInput) (int64, erro
 	// The episodes' IMDb ids, taken before a wipe: a fetch brings none. They are kept for a show that
 	// was in the aired order and still is (they are by season and number in that order), and not for
 	// one that left TVDB.
-	var mem episodeMemory
-	if !plan.wipe && plan.oldOrder == OrderAired {
+	// The artwork pinned from Plex (plex:/ refs) on the seasons and episodes is kept the same way, by
+	// season and number, while the numbering stays: a fetch of a TVDB show writes all its seasons
+	// again (ResetSeasons), but a wipe or a fetch in another episode order (Worker.SetEpisodeOrder)
+	// renumbers them.
+	var (
+		mem  episodeMemory
+		pins artPins
+	)
+	if !plan.wipe {
 		var order string
 		if err := tx.QueryRowContext(ctx, `SELECT episode_order FROM titles WHERE id = ?`, id).Scan(&order); err != nil {
 			return 0, err
 		}
-		if order == OrderAired {
+		if order == OrderAired && plan.oldOrder == OrderAired {
 			if mem, err = loadEpisodeIDs(ctx, tx, id); err != nil {
+				return 0, err
+			}
+		}
+		if order == plan.oldOrder {
+			if pins, err = loadArtPins(ctx, tx, id); err != nil {
 				return 0, err
 			}
 		}
@@ -334,7 +346,7 @@ func upsertTitleTx(ctx context.Context, tx *sql.Tx, in *TitleInput) (int64, erro
 		}
 	}
 	if !plan.skip {
-		if err := setSeasons(ctx, tx, id, in.Seasons, mem); err != nil {
+		if err := setSeasons(ctx, tx, id, in.Seasons, mem, pins); err != nil {
 			return 0, err
 		}
 	}
@@ -699,14 +711,18 @@ func upsertPerson(ctx context.Context, tx *sql.Tx, p Person) (int64, error) {
 	return id, err
 }
 
-func setSeasons(ctx context.Context, tx *sql.Tx, titleID int64, seasons []Season, mem episodeMemory) error {
+func setSeasons(ctx context.Context, tx *sql.Tx, titleID int64, seasons []Season, mem episodeMemory, pins artPins) error {
 	for _, se := range seasons {
+		poster := se.Poster
+		if p := pins.posters[se.Number]; p != "" {
+			poster = p
+		}
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO seasons (title_id, season, name, overview, poster, air_date) VALUES (?, ?, ?, ?, ?, ?)
 			ON CONFLICT (title_id, season) DO UPDATE SET name = excluded.name, overview = excluded.overview,
 				poster   = CASE WHEN poster = '' THEN excluded.poster ELSE poster END,
 				air_date = excluded.air_date`,
-			titleID, se.Number, se.Name, se.Overview, se.Poster, se.AirDate); err != nil {
+			titleID, se.Number, se.Name, se.Overview, poster, se.AirDate); err != nil {
 			return err
 		}
 		// The stills already stored are kept: a refresh writes the episodes again
@@ -748,6 +764,8 @@ func setSeasons(ctx context.Context, tx *sql.Tx, titleID int64, seasons []Season
 			still := ep.Still
 			if old := stills[ep.Number]; old != "" {
 				still = old
+			} else if p := pins.stills[[2]int{se.Number, ep.Number}]; p != "" {
+				still = p
 			}
 			if _, err := tx.ExecContext(ctx, `
 				INSERT INTO episodes (title_id, season, episode, name, overview, air_date, runtime_min, still, rating,

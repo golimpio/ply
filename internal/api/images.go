@@ -50,6 +50,13 @@ func (s *Server) handleTMDBImage(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "no such image")
 		return
 	}
+	serveImmutable(w, r, path, tmdbContentTypes[strings.ToLower(filepath.Ext(file))])
+}
+
+// serveImmutable sends a cached image whose name names its content (TMDB's and
+// TVDB's file names, an imported image's hash), so it never changes and clients
+// keep it for good.
+func serveImmutable(w http.ResponseWriter, r *http.Request, path, contentType string) {
 	f, err := metadata.OpenRegular(path)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "no such image")
@@ -59,8 +66,7 @@ func (s *Server) handleTMDBImage(w http.ResponseWriter, r *http.Request) {
 	fi, _ := f.Stat()
 	h := w.Header()
 	imageHeaders(h)
-	h.Set("Content-Type", tmdbContentTypes[strings.ToLower(filepath.Ext(file))])
-	// A TMDB file name names its content: it never changes.
+	h.Set("Content-Type", contentType)
 	h.Set("Cache-Control", "public, max-age=31536000, immutable")
 	http.ServeContent(w, r, "", fi.ModTime(), f)
 }
@@ -93,18 +99,29 @@ func (s *Server) handleTVDBImage(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "no such image")
 		return
 	}
-	f, err := metadata.OpenRegular(path)
+	serveImmutable(w, r, path, metadata.TVDBContentType(file))
+}
+
+// handlePlexImage serves GET /api/images/plex/{file}: artwork imported from Plex,
+// which ply holds in its data folder (metadata.ImportPlexImage). The name is the
+// content's hash, so the image never changes. A name that is not one is a 400
+// before it touches the disk; an image that is not there is a 404.
+func (s *Server) handlePlexImage(w http.ResponseWriter, r *http.Request) {
+	file := r.PathValue("file")
+	if !metadata.ValidPlexImage(file) {
+		writeError(w, http.StatusBadRequest, "invalid image")
+		return
+	}
+	if s.Images == nil {
+		writeError(w, http.StatusNotFound, "no such image")
+		return
+	}
+	path, err := s.Images.PlexImage(file)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "no such image")
 		return
 	}
-	defer f.Close()
-	fi, _ := f.Stat()
-	h := w.Header()
-	imageHeaders(h)
-	h.Set("Content-Type", metadata.TVDBContentType(file))
-	h.Set("Cache-Control", "public, max-age=31536000, immutable")
-	http.ServeContent(w, r, "", fi.ModTime(), f)
+	serveImmutable(w, r, path, metadata.PlexImageTypes[filepath.Ext(file)])
 }
 
 // handleLocalImage serves GET /api/images/local/{kind}/{id}/{slot}: artwork

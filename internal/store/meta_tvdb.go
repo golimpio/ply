@@ -8,20 +8,34 @@ import (
 
 // SetEpisodeOrder sets how a show's files map to its episodes (OrderAired,
 // OrderDVD, OrderAbsolute). The episodes themselves are replaced by the next
-// UpsertTitle with ResetSeasons. It returns ErrNotFound for an unknown title or one
-// that is not a show.
+// UpsertTitle with ResetSeasons. Another order renumbers them, so the artwork
+// imported from Plex on its seasons and episodes, which is kept by season and number
+// (PinSeasonPoster, PinEpisodeStill), is dropped: the provider's takes its place. It
+// returns ErrNotFound for an unknown title or one that is not a show.
 func (s *Store) SetEpisodeOrder(ctx context.Context, titleID int64, order string) error {
 	if !ValidEpisodeOrder(order) {
 		return errors.New("store: episode order " + order)
 	}
-	res, err := s.exec(ctx, prioHigh, `UPDATE titles SET episode_order = ? WHERE id = ? AND kind = 'series'`, order, titleID)
-	if err != nil {
-		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
-	}
-	return nil
+	return s.write(ctx, prioHigh, func(tx *sql.Tx) error {
+		var old string
+		err := tx.QueryRowContext(ctx, `SELECT episode_order FROM titles WHERE id = ? AND kind = 'series'`, titleID).Scan(&old)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil || old == order {
+			return err
+		}
+		for _, q := range []string{
+			`UPDATE titles SET episode_order = ?1 WHERE id = ?2`,
+			`UPDATE seasons SET poster = '' WHERE title_id = ?2 AND poster LIKE ?3`,
+			`UPDATE episodes SET still = '' WHERE title_id = ?2 AND still LIKE ?3`,
+		} {
+			if _, err := tx.ExecContext(ctx, q, order, titleID, PlexImagePrefix+"%"); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // GetTitleByTVDB returns the show with the TVDB id, or ErrNotFound: what a fetch of

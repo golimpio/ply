@@ -463,6 +463,9 @@ func writes() []routed {
 		{name: "SetItemArt", prio: prioLow, call: func(ctx context.Context, s *Store) error { return e(s.SetItemArt(ctx, 1, Art{Poster: "/a"})) }},
 		{name: "SetSeriesArt", prio: prioLow, call: func(ctx context.Context, s *Store) error { return e(s.SetSeriesArt(ctx, "x", Art{Poster: "/a"})) }},
 		{name: "SetSeasonArt", prio: prioLow, call: func(ctx context.Context, s *Store) error { return e(s.SetSeasonArt(ctx, 1, 1, "/a")) }},
+		{name: "PinTitleArt", prio: prioLow, call: func(ctx context.Context, s *Store) error { return e(s.PinTitleArt(ctx, 1, "poster", "plex:/a.jpg")) }},
+		{name: "PinSeasonPoster", prio: prioLow, call: func(ctx context.Context, s *Store) error { return e(s.PinSeasonPoster(ctx, 1, 1, "plex:/a.jpg")) }},
+		{name: "PinEpisodeStill", prio: prioLow, call: func(ctx context.Context, s *Store) error { return e(s.PinEpisodeStill(ctx, 1, 1, 1, "plex:/a.jpg")) }},
 		{name: "MoveItem", prio: prioLow, call: func(ctx context.Context, s *Store) error { return e(s.MoveItem(ctx, 1, movie("/q.mp4", "Q"))) }},
 		{name: "SetFingerprint", prio: prioLow, call: func(ctx context.Context, s *Store) error { return s.SetFingerprint(ctx, 1, 1, 1, "f") }},
 		{name: "SetExternalSubtitles", prio: prioLow, call: func(ctx context.Context, s *Store) error {
