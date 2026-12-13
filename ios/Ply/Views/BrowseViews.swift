@@ -191,7 +191,7 @@ struct SearchTabView: View {
                 .padding(.top, 4)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(SearchCancelButtonHider(isActive: sizeClass == .compact))
+            .background(SearchPageUIKitSettings(hidesCancelButton: sizeClass == .compact))
             // Not `plyTabBarBottomClearance()`: results scroll under the logo and the scope picker, so the
             // page keeps the scroll-edge blur that helper hides on the other main pages.
             .safeAreaPadding(.bottom, PlyDesign.standardBottomClearance)
@@ -222,18 +222,21 @@ struct SearchTabView: View {
         }
     }
 
-    /// While active (compact width: the iPhone's bottom bar), turns off the search field's cancel button, the
-    /// round X at the bar's trailing end: the previous tab's button at its leading end already leaves search.
-    /// On iPad the field sits in the top bar with no such button, so the X stays. SwiftUI has no modifier for
-    /// it, so this sets UIKit's own switch (`automaticallyShowsCancelButton`) on the search controller
-    /// `.searchable` installs in the navigation item of the controller hosting this page, found walking up.
-    private struct SearchCancelButtonHider: UIViewControllerRepresentable {
-        let isActive: Bool
+    /// What SwiftUI has no modifier for, set in UIKit on the controller hosting this page: the one whose
+    /// navigation item holds the search controller `.searchable` installs, found walking up.
+    /// - `hidesCancelButton` (compact width: the iPhone's bottom bar) turns off the search field's cancel
+    ///   button, the round X at the bar's trailing end: the previous tab's button at its leading end already
+    ///   leaves search. On iPad the field sits in the top bar with no such button, so the X stays.
+    /// - A tap on the page closes the keyboard (`KeyboardDismissTapRecognizer` on the page's view), on any
+    ///   device. It matters on iPhone: while the keyboard is up its bar hides the previous tab's button, and
+    ///   once the keyboard is gone the button is back.
+    private struct SearchPageUIKitSettings: UIViewControllerRepresentable {
+        let hidesCancelButton: Bool
 
         func makeUIViewController(context: Context) -> Controller { Controller() }
 
         func updateUIViewController(_ controller: Controller, context: Context) {
-            controller.hidesCancelButton = isActive
+            controller.hidesCancelButton = hidesCancelButton
             controller.apply()
         }
 
@@ -251,16 +254,21 @@ struct SearchTabView: View {
             }
 
             func apply() {
-                guard let search = Self.searchController(above: self) else { return }
+                guard let page = Self.searchPage(above: self), let search = page.navigationItem.searchController
+                else { return }
                 search.automaticallyShowsCancelButton = !hidesCancelButton
                 if hidesCancelButton, search.searchBar.showsCancelButton {
                     search.searchBar.setShowsCancelButton(false, animated: false)
                 }
+                if let view = page.viewIfLoaded,
+                   !(view.gestureRecognizers ?? []).contains(where: { $0 is KeyboardDismissTapRecognizer }) {
+                    view.addGestureRecognizer(KeyboardDismissTapRecognizer())
+                }
             }
 
-            /// The nearest search controller in the navigation items from `controller` up its parents.
-            static func searchController(above controller: UIViewController) -> UISearchController? {
-                sequence(first: controller, next: \.parent).lazy.compactMap(\.navigationItem.searchController).first
+            /// The nearest controller from `controller` up its parents whose navigation item holds a search.
+            static func searchPage(above controller: UIViewController) -> UIViewController? {
+                sequence(first: controller, next: \.parent).first { $0.navigationItem.searchController != nil }
             }
         }
     }

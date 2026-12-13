@@ -187,7 +187,7 @@ struct MainTabs: View {
         .tabViewSearchActivation(.searchTabSelection)
         .modifier(MiniPlayerAccessory(scene: playbackScene))
         .allowsHitTesting(!playerShown)
-        .onChange(of: playerShown) { _, shown in if shown { resignKeyboard() } }
+        .onChange(of: playerShown) { _, shown in if shown { UIApplication.shared.dismissKeyboard() } }
     }
 
     private func tabItem<Content: View>(
@@ -216,10 +216,6 @@ struct MainTabs: View {
     /// Search keeps the standard search symbol; only ply's own tabs use `templateIcon`.
     private var searchLabel: some View {
         tabLabel(AppTab.search.title, icon: Image(systemName: AppTab.search.systemImage))
-    }
-
-    private func resignKeyboard() {
-        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 }
 

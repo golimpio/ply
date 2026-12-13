@@ -415,8 +415,12 @@ started the test host suspended and never resumed it, so a run hung until it tim
   decides how it is drawn (a detached glass circle or a tab in the bar), keeps it on screen while the bar is
   minimized, focuses the field when the tab is selected and returns to the previous tab when search is dismissed
   with the bar's leading circle (that tab's button). On iPhone the field's own cancel X at the trailing end would do
-  the same, so it is turned off there (`SearchCancelButtonHider` sets UIKit's `automaticallyShowsCancelButton`,
-  which SwiftUI has no modifier for); iPad keeps it. Its page (`SearchTabView`) uses the system's own field
+  the same, so it is turned off there (`SearchPageUIKitSettings` sets UIKit's `automaticallyShowsCancelButton`,
+  which SwiftUI has no modifier for); iPad keeps it. While the software keyboard is up the iPhone's bar shows
+  only the field, without that leading circle, so a tap anywhere on the page (its empty space too) closes the
+  keyboard and search stays open, with the circle back: a `KeyboardDismissTapRecognizer` on the page's own view,
+  which doesn't cancel the touches it sees, so rows and scrolling still work (a SwiftUI gesture would miss the
+  empty space, where SwiftUI's ScrollView takes no touches). Its page (`SearchTabView`) uses the system's own field
   (`.searchable`) and keeps the `PlyLogo` in the main pages' `plyMainPageLogo` slot, in the bar even while
   searching; with a query, a row of 44pt glass circles, one per `SearchScope`, sits right of the logo (All
   `list.dash`, Films and Series their tabs' symbols, People `person`, Collections `square.grid.2x2`), the chosen

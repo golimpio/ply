@@ -1,6 +1,7 @@
 import AVKit
 import SwiftUI
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 import XCTest
 @testable import Ply
 
@@ -98,11 +99,9 @@ nonisolated final class SearchHeaderLayoutTests: XCTestCase {
         let window = try window(
             view.onPreferenceChange(SearchLayoutFramesKey.self) { collected = $0 }
         )
-        defer { window.isHidden = true }
+        defer { closeSearchTab(window) }
 
         settle(window) { needs.allSatisfy { collected[$0] != nil } }
-        UserDefaults.standard.removeObject(forKey: SearchHistory.defaultKey)
-        URLProtocol.unregisterClass(EmptyListURLProtocol.self)
         return collected
     }
 
@@ -114,12 +113,9 @@ nonisolated final class SearchHeaderLayoutTests: XCTestCase {
         let window = try window(
             try searchTab(recent: recent).onPreferenceChange(SearchLayoutFramesKey.self) { collected = $0 }
         )
-        defer { window.isHidden = true }
+        defer { closeSearchTab(window) }
 
         settle(window) { recent.isEmpty || collected["recentHeaderText"] != nil }
-        UserDefaults.standard.removeObject(forKey: SearchHistory.defaultKey)
-        URLProtocol.unregisterClass(EmptyListURLProtocol.self)
-
         let renderer = UIGraphicsImageRenderer(bounds: window.bounds)
         let image = renderer.image { _ in
             window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
@@ -368,24 +364,69 @@ nonisolated final class SearchHeaderLayoutTests: XCTestCase {
     @MainActor
     func testSearchFieldHasNoCancelButton() throws {
         let window = try window(try searchTab(recent: []))
-        defer {
-            window.isHidden = true
-            UserDefaults.standard.removeObject(forKey: SearchHistory.defaultKey)
-            URLProtocol.unregisterClass(EmptyListURLProtocol.self)
-        }
+        defer { closeSearchTab(window) }
+        // Searching is when the X would show: an inactive search bar never has one.
+        let controller = try openSearch(in: window)
+        XCTAssertFalse(controller.automaticallyShowsCancelButton, "The search field must not show its cancel X")
+        XCTAssertFalse(controller.searchBar.showsCancelButton, "The open search bar must not show its cancel X")
+    }
+
+    /// With the keyboard up, the iPhone's bar hides the previous tab's button, the way out of search. A tap on
+    /// the page, its empty space included, closes the keyboard and leaves search open (the bar itself, in the
+    /// app's `TabView`, is beyond a hosted page: there the button comes back once the keyboard is gone).
+    @MainActor
+    func testTapOnThePageClosesTheKeyboardAndKeepsSearchOpen() throws {
+        let window = try window(try searchTab(recent: []))
+        defer { closeSearchTab(window) }
+        let controller = try openSearch(in: window)
+        let field = controller.searchBar.searchTextField
+        XCTAssertTrue(field.isFirstResponder, "Precondition: the keyboard is up")
+
+        let taps = Self.gestureRecognizers(in: window).compactMap { $0 as? KeyboardDismissTapRecognizer }
+        XCTAssertEqual(taps.count, 1, "The page installs one tap that closes the keyboard, however often it lays out")
+        let tap = try XCTUnwrap(taps.first)
+        XCTAssertFalse(tap.cancelsTouchesInView, "The tap leaves its touches to the rows and the scroll under it")
+
+        // An empty page, below its content: a finger there lands in the tap's view, so the tap sees it.
+        let empty = CGPoint(x: window.bounds.midX, y: window.bounds.height * 0.6)
+        let touched = try XCTUnwrap(window.hitTest(empty, with: nil), "Precondition: the page takes the touch")
+        XCTAssertTrue(touched.isDescendant(of: try XCTUnwrap(tap.view)),
+                      "A tap on the page's empty space reaches the tap (it landed on \(type(of: touched)))")
+
+        // The tap is recognized, as a finger lifting there makes it.
+        tap.state = .ended
+        settle(window) { !field.isFirstResponder }
+        XCTAssertFalse(field.isFirstResponder, "A tap on the page closes the keyboard")
+        XCTAssertTrue(controller.isActive, "Search stays open: only the keyboard goes")
+    }
+
+    /// Opens search on a hosted Search tab, as selecting the tab does: its field takes the keyboard.
+    @MainActor
+    private func openSearch(in window: UIWindow) throws -> UISearchController {
         var search: UISearchController?
         settle(window) {
             search = Self.searchControllers(in: window.rootViewController).first
             return search != nil
         }
         let controller = try XCTUnwrap(search, "The Search tab installs the system search controller")
-
-        // Searching is when the X would show: an inactive search bar never has one.
         controller.searchBar.searchTextField.becomeFirstResponder()
         settle(window) { controller.isActive }
         XCTAssertTrue(controller.isActive, "Precondition: search is open")
-        XCTAssertFalse(controller.automaticallyShowsCancelButton, "The search field must not show its cancel X")
-        XCTAssertFalse(controller.searchBar.showsCancelButton, "The open search bar must not show its cancel X")
+        return controller
+    }
+
+    /// Takes down a hosted window, and what `searchTab(recent:)` set up for it.
+    @MainActor
+    private func closeSearchTab(_ window: UIWindow) {
+        window.isHidden = true
+        UserDefaults.standard.removeObject(forKey: SearchHistory.defaultKey)
+        URLProtocol.unregisterClass(EmptyListURLProtocol.self)
+    }
+
+    /// Every gesture recognizer on `view` and the views under it.
+    @MainActor
+    private static func gestureRecognizers(in view: UIView) -> [UIGestureRecognizer] {
+        (view.gestureRecognizers ?? []) + view.subviews.flatMap { gestureRecognizers(in: $0) }
     }
 
     /// Every search controller in the navigation items under `controller`.

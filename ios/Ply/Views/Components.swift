@@ -724,6 +724,33 @@ extension View {
     }
 }
 
+#if os(iOS)
+extension UIApplication {
+    /// Closes the software keyboard, whichever field holds it. A search stays open, only its keyboard goes.
+    func dismissKeyboard() {
+        sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+}
+
+/// A tap that closes the keyboard, for a UIKit view: put on a page's own view, it sees a tap anywhere on the
+/// page, its empty space too. It doesn't cancel the touches it sees, so a row or a scroll under the tap
+/// carries on as if it weren't there.
+///
+/// UIKit, not a SwiftUI tap gesture: SwiftUI's ScrollView takes no touches where it has no content, so a
+/// gesture on it misses a short page's empty space, the part most worth tapping.
+final class KeyboardDismissTapRecognizer: UITapGestureRecognizer {
+    init() {
+        super.init(target: nil, action: nil)
+        addTarget(self, action: #selector(recognized))
+        cancelsTouchesInView = false
+    }
+
+    @objc private func recognized() {
+        UIApplication.shared.dismissKeyboard()
+    }
+}
+#endif
+
 enum Format {
     private static let isoDateParser: DateFormatter = {
         let f = DateFormatter()
