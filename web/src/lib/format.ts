@@ -1,4 +1,4 @@
-import type { Method } from './api';
+import type { Method, Subtitle } from './api';
 
 /** "1 episode", "3 episodes": a count and its word (`many` for a plural that is not the word plus s). */
 export function plural(n: number, one: string, many = `${one}s`): string {
@@ -98,6 +98,44 @@ export function channelLabel(n?: number): string {
   if (!n) return '';
   const known: Record<number, string> = { 1: 'mono', 2: 'stereo', 6: '5.1', 8: '7.1' };
   return known[n] ?? `${n}ch`;
+}
+
+// The codecs ffprobe names and the extensions of a sidecar, as a short uppercase label.
+// Anything else keeps its own name, upper-cased.
+const SUBTITLE_FORMATS: Record<string, string> = {
+  srt: 'SRT',
+  subrip: 'SRT',
+  vtt: 'VTT',
+  webvtt: 'VTT',
+  ass: 'ASS',
+  ssa: 'SSA',
+  mov_text: 'MP4',
+  text: 'TXT',
+  dvd_subtitle: 'DVD',
+  pgs: 'PGS',
+  hdmv_pgs_subtitle: 'PGS',
+  dvb_subtitle: 'DVB',
+  xsub: 'XSUB',
+};
+
+export function subtitleFormatLabel(format?: string): string {
+  const f = format?.trim();
+  if (!f) return '';
+  return SUBTITLE_FORMATS[f.toLowerCase()] ?? f.toUpperCase();
+}
+
+export function isExternalSubtitle(sub: Pick<Subtitle, 'key' | 'external'>): boolean {
+  return Boolean(sub.external || sub.key.startsWith('ext'));
+}
+
+export function subtitleDetails(sub: Pick<Subtitle, 'key' | 'image' | 'external'>): string {
+  return [isExternalSubtitle(sub) ? 'sidecar' : 'embedded', sub.image && 'burned in when selected']
+    .filter(Boolean)
+    .join(', ');
+}
+
+export function trackFlags(t: { default?: boolean; forced?: boolean }): string {
+  return [t.default && 'default', t.forced && 'forced'].filter(Boolean).join(', ');
 }
 
 export function formatVideoSpec(v: {

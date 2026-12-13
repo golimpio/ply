@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { formatAudioTrack, formatVideoSpec } from './format';
+import {
+  formatAudioTrack,
+  formatVideoSpec,
+  isExternalSubtitle,
+  subtitleDetails,
+  subtitleFormatLabel,
+  trackFlags,
+} from './format';
 
 describe('formatVideoSpec', () => {
   it('classifies scope 1920x800 as 1080p rather than 800p', () => {
@@ -27,5 +34,47 @@ describe('formatAudioTrack', () => {
     expect(formatAudioTrack({ language: 'eng', codec: 'eac3', channels: 6, title: 'English' })).toBe(
       'English (E-AC-3 5.1)',
     );
+  });
+});
+
+describe('subtitleFormatLabel', () => {
+  it('maps ffprobe codec names and extensions to concise uppercase labels', () => {
+    expect(subtitleFormatLabel('subrip')).toBe('SRT');
+    expect(subtitleFormatLabel('hdmv_pgs_subtitle')).toBe('PGS');
+    expect(subtitleFormatLabel('webvtt')).toBe('VTT');
+    expect(subtitleFormatLabel('dvd_subtitle')).toBe('DVD');
+    expect(subtitleFormatLabel('ass')).toBe('ASS');
+    expect(subtitleFormatLabel('SubRip')).toBe('SRT');
+  });
+
+  it('uppercases unknown formats and returns empty string for blank input', () => {
+    expect(subtitleFormatLabel('eia_608')).toBe('EIA_608');
+    expect(subtitleFormatLabel('')).toBe('');
+    expect(subtitleFormatLabel(undefined)).toBe('');
+  });
+});
+
+describe('isExternalSubtitle', () => {
+  it('detects sidecar tracks by external flag or ext key prefix', () => {
+    expect(isExternalSubtitle({ key: '3', external: false })).toBe(false);
+    expect(isExternalSubtitle({ key: 'ext0', external: true })).toBe(true);
+    expect(isExternalSubtitle({ key: 'ext1' })).toBe(true);
+  });
+});
+
+describe('subtitleDetails', () => {
+  it('describes embedded text, embedded image burn-in, and sidecar subtitles', () => {
+    expect(subtitleDetails({ key: '2', image: false })).toBe('embedded');
+    expect(subtitleDetails({ key: '3', image: true })).toBe('embedded, burned in when selected');
+    expect(subtitleDetails({ key: 'ext0', image: false, external: true })).toBe('sidecar');
+  });
+});
+
+describe('trackFlags', () => {
+  it('joins default and forced flags', () => {
+    expect(trackFlags({ default: true, forced: true })).toBe('default, forced');
+    expect(trackFlags({ default: true })).toBe('default');
+    expect(trackFlags({ forced: true })).toBe('forced');
+    expect(trackFlags({})).toBe('');
   });
 });

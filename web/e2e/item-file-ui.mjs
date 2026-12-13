@@ -66,13 +66,21 @@ const VIDEO_4K = { index: 0, type: 'video', codec: 'hevc', profile: 'Main 10', w
 const AUDIO_AAC = { index: 1, type: 'audio', codec: 'aac', channels: 6, language: 'eng', title: 'Surround', default: true };
 const AUDIO_TRUEHD = { index: 1, type: 'audio', codec: 'truehd', channels: 8, language: 'eng', title: 'TrueHD 7.1', default: true };
 const SUB_SUBRIP = { index: 3, type: 'subtitle', codec: 'subrip', language: 'eng' };
+const MULTI_SUBS = [
+  { key: '2', language: 'eng', format: 'subrip', image: false, default: true },
+  { key: '3', language: 'eng', title: 'SDH', format: 'hdmv_pgs_subtitle', image: true },
+  { key: '4', language: 'spa', format: 'hdmv_pgs_subtitle', image: true },
+  { key: '5', language: 'fre', format: 'hdmv_pgs_subtitle', image: true },
+  { key: '6', language: 'und', format: 'ass', image: false },
+  { key: 'ext0', language: 'spa', format: 'srt', image: false, external: true, path: 'Aquaman.es.srt', forced: true },
+];
 
 const HEAT_REASONS = ['HEVC Main 10 with HDR is not played by this browser', 'TrueHD audio is not played by this browser'];
 const DETAIL = {
   1: {
     path: FILM_FILE, folder: FILM_DIR, durationSec: 7440, size: 7_623_566_950, bitrate: 8_200_000,
     streams: [VIDEO_1080, AUDIO_AAC, { index: 2, type: 'audio', codec: 'ac3', channels: 2, language: 'fra' }, SUB_SUBRIP],
-    subtitles: [{ key: '3', language: 'eng', title: 'English', format: 'subrip', image: false }],
+    subtitles: MULTI_SUBS,
     playback: { method: 'direct', videoAction: 'copy', audioAction: 'copy', audioIndex: 1, startSec: 0, url: '', reasons: [] },
   },
   2: {
@@ -91,24 +99,37 @@ const DETAIL = {
 const detail = (it) => ({ ...it, ...DETAIL[it.id] });
 
 /** A fresh page on the mocked server; `errors` collects the page's own exceptions. */
-async function open(browser) {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' });
+async function open(browser, width = 1280) {
+  const context = await browser.newContext({ viewport: { width, height: 900 }, serviceWorkers: 'block' });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  let item1Subs = [...DETAIL[1].subtitles];
   const json = (route, body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
   await page.route('**/api/**', async (route) => {
-    const p = new URL(route.request().url()).pathname;
+    const req = route.request();
+    const p = new URL(req.url()).pathname;
     if (p.startsWith('/api/images/')) return route.fulfill({ status: 404, body: '' });
     if (p === '/api/info') return json(route, { id: 'x', name: 'e2e', version: 'dev', authRequired: false });
     if (p === '/api/scan') return json(route, { running: false, itemCount: ITEMS.length, watching: [] });
     if (p === '/api/items') return routeItems(route, ITEMS);
     if (p === '/api/continue' || p === '/api/upcoming' || p === '/api/genres') return json(route, []);
     if (p === '/api/shows') return json(route, [{ show: SHOW, seasons: [1], episodeCount: 1, matchState: 'matched', needsReview: false }]);
+    if (p === '/api/items/1/subtitles' && req.method() === 'POST') {
+      item1Subs = [...item1Subs, { key: 'ext1', language: 'ita', format: 'vtt', image: false, external: true, path: 'extra.it.vtt' }];
+      return json(route, item1Subs, 201);
+    }
+    const delMatch = /^\/api\/items\/1\/subtitles\/(ext\d+)$/.exec(p);
+    if (delMatch && req.method() === 'DELETE') {
+      item1Subs = item1Subs.filter((s) => s.key !== delMatch[1]);
+      return route.fulfill({ status: 204 });
+    }
     const m = /^\/api\/items\/(\d+)$/.exec(p);
     if (m) {
       const it = ITEMS.find((i) => i.id === Number(m[1]));
-      return it ? json(route, detail(it)) : json(route, { error: 'not found' }, 404);
+      if (!it) return json(route, { error: 'not found' }, 404);
+      const d = detail(it);
+      return json(route, it.id === 1 ? { ...d, subtitles: item1Subs } : d);
     }
     return json(route, { error: `unmocked ${p}` }, 404);
   });
@@ -127,6 +148,7 @@ const facts = (page) =>
   page.$$eval('table.file-facts tr', (rows) =>
     Object.fromEntries(rows.map((r) => [r.querySelector('th')?.textContent.trim() ?? '', r.querySelector('td')?.textContent.trim() ?? ''])));
 const block = (page, title) => page.locator('section.file-block').filter({ has: page.getByRole('heading', { name: title, exact: true, level: 3 }) });
+const headersOf = (page, title) => block(page, title).locator('thead th').allTextContents().then((hs) => hs.map((h) => h.trim()));
 const rowsOf = (page, title) => block(page, title).locator('tbody tr');
 const cellsOf = (rowLocator) => rowLocator.locator('td').allTextContents().then((cells) => cells.map((c) => c.trim()));
 
@@ -193,7 +215,53 @@ const scenarios = {
     check('the name is the episode file’s', f.Name === EP_FILE, f.Name);
     check('the folder is the season’s folder', f.Folder === EP_DIR, f.Folder);
     check('the page is the episode', (await page.locator('.hero .meta').textContent())?.includes('S01E02'));
-    check('the subtitles are listed', (await block(page, 'Subtitles').locator('li').count()) === 1);
+    const subHeaders = await headersOf(page, 'Subtitles');
+    check('subtitles headers match the stream table style', subHeaders.join('|') === '#|Type|Format|Details|Language|Title|Flags', subHeaders.join('|'));
+    check('the subtitles are listed in the table', (await rowsOf(page, 'Subtitles').count()) === 1);
+    const sub = await cellsOf(rowsOf(page, 'Subtitles').nth(0));
+    check('episode subtitle row: index, type, format, details, language, title, flags',
+      sub.join('|') === '3|text|SRT|embedded|English|English|', sub.join('|'));
+    check('no page error', errors.length === 0, errors.join('; '));
+    await context.close();
+  },
+
+  // Mutants caught: subtitles left as a bullet list; format shown raw (hdmv_pgs_subtitle / subrip);
+  // language shown raw (fre / und); sidecar path or forced/default flags dropped; SubtitleManager
+  // onchange mutating $state.raw in place without updating the table; horizontal overflow on 360px.
+  async 'subtitles table: embedded text, image burn-in, sidecar, live updates and narrow viewport'(browser) {
+    const { context, page, errors } = await open(browser, 1280);
+    await page.goto(`${base}/#/item/1`);
+    await factsReady(page);
+    const subsBlock = block(page, 'Subtitles');
+    const scrollRegion = subsBlock.locator('[role="region"][tabindex="0"]');
+    check('subtitles table sits in a keyboard-scrollable region', (await scrollRegion.count()) === 1);
+    const count = await rowsOf(page, 'Subtitles').count();
+    check('renders all 6 subtitles (embedded + sidecar)', count === 6, String(count));
+    const r0 = await cellsOf(rowsOf(page, 'Subtitles').nth(0));
+    const r1 = await cellsOf(rowsOf(page, 'Subtitles').nth(1));
+    const r2 = await cellsOf(rowsOf(page, 'Subtitles').nth(2));
+    const r3 = await cellsOf(rowsOf(page, 'Subtitles').nth(3));
+    const r4 = await cellsOf(rowsOf(page, 'Subtitles').nth(4));
+    const r5 = await cellsOf(rowsOf(page, 'Subtitles').nth(5));
+    check('row 0 (embedded subrip default)', r0.join('|') === '2|text|SRT|embedded|English||default', r0.join('|'));
+    check('row 1 (embedded PGS image + SDH title)', r1.join('|') === '3|image|PGS|embedded, burned in when selected|English|SDH|', r1.join('|'));
+    check('row 2 (embedded PGS image)', r2.join('|') === '4|image|PGS|embedded, burned in when selected|Spanish||', r2.join('|'));
+    check('row 3 (fre -> French)', r3.join('|') === '5|image|PGS|embedded, burned in when selected|French||', r3.join('|'));
+    check('row 4 (und -> Unknown)', r4.join('|') === '6|text|ASS|embedded|Unknown||', r4.join('|'));
+    check('row 5 (sidecar srt with path + forced)', r5.join('|') === '—|text|SRT|sidecar|Spanish|Aquaman.es.srt|forced', r5.join('|'));
+
+    // Removing a sidecar inside Manage subtitles updates the Subtitles table immediately.
+    await subsBlock.getByRole('button', { name: 'Manage subtitles' }).click();
+    const removeBtn = page.locator('dialog[open] button[aria-label="Remove the Aquaman.es.srt subtitle"]');
+    await removeBtn.click();
+    await removeBtn.waitFor({ state: 'detached', timeout: 5000 });
+    await page.locator('dialog[open] button[aria-label="Close"]').click();
+    check('removing a sidecar updates the Subtitles table live', (await rowsOf(page, 'Subtitles').count()) === 5);
+
+    // Narrow 360px viewport: the document itself does not overflow horizontally.
+    await page.setViewportSize({ width: 360, height: 780 });
+    const overflowsDoc = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    check('360 px: subtitles table does not widen the page', !overflowsDoc);
     check('no page error', errors.length === 0, errors.join('; '));
     await context.close();
   },

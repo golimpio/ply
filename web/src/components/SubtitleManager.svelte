@@ -1,6 +1,6 @@
 <script lang="ts">
   import { api, type Subtitle, type SubtitleSearchResult } from '../lib/api';
-  import { languageLabel } from '../lib/format';
+  import { isExternalSubtitle, languageLabel, subtitleFormatLabel } from '../lib/format';
   import { href } from '../lib/router.svelte';
   import Dialog from './Dialog.svelte';
   import Icon from './Icon.svelte';
@@ -98,24 +98,6 @@
     { code: 'sv', name: 'Swedish' },
     { code: 'pl', name: 'Polish' },
   ];
-
-  // The codecs ffprobe names and the extensions of a sidecar, as the short code on a track's tile.
-  // Anything else (a container ply does not know) keeps its own name, upper-cased.
-  const FORMATS: Record<string, string> = {
-    srt: 'SRT',
-    subrip: 'SRT',
-    vtt: 'VTT',
-    webvtt: 'VTT',
-    ass: 'ASS',
-    ssa: 'SSA',
-    mov_text: 'MP4',
-    text: 'TXT',
-    dvd_subtitle: 'DVD',
-    pgs: 'PGS',
-    hdmv_pgs_subtitle: 'PGS',
-    dvb_subtitle: 'DVB',
-    xsub: 'XSUB',
-  };
 
   /**
    * Selects a tab, and asks for the online results the first time that tab is opened. With `focus`
@@ -267,14 +249,9 @@
     return languageLabel(lang) || 'Unknown';
   }
 
-  /** The short code of a track's format: what a viewer picks between. */
-  function formatCode(format: string): string {
-    return FORMATS[format.toLowerCase()] ?? format.toUpperCase();
-  }
-
   /** Under a track's name: which track it is, or which sidecar file, and any title that adds to it. */
   function trackMeta(sub: Subtitle): string {
-    if (sub.external) return sub.path ?? 'Sidecar file';
+    if (isExternalSubtitle(sub)) return sub.path ?? 'Sidecar file';
     // ffprobe's title is often the language over again, or the bare stream index: neither says more.
     const title = (sub.title ?? '').trim();
     const repeats = [langName(sub.language).toLowerCase(), (sub.language ?? '').toLowerCase()];
@@ -344,7 +321,7 @@
           <ul class="row-list" aria-label="Subtitle tracks">
             {#each subtitles as sub (sub.key)}
               <li class="row">
-                <span class="lang-tile" aria-hidden="true">{formatCode(sub.format)}</span>
+                <span class="lang-tile" aria-hidden="true">{subtitleFormatLabel(sub.format)}</span>
                 <div class="row-body">
                   <span class="row-name">
                     <span class="row-title truncate">{langName(sub.language)}</span>
@@ -431,7 +408,7 @@
           <ul class="row-list results" aria-label="Subtitles found online">
             {#each searchResults as item (item.id)}
               <li class="row">
-                <span class="lang-tile" aria-hidden="true">{formatCode(item.format || 'srt')}</span>
+                <span class="lang-tile" aria-hidden="true">{subtitleFormatLabel(item.format || 'srt')}</span>
                 <div class="row-body">
                   <span class="row-name">
                     <span class="row-title truncate">{item.release || item.fileName}</span>

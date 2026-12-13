@@ -504,15 +504,16 @@ Svelte 5 (runes) + Vite + TypeScript, hls.js. No UI framework; small hand-writte
   codecs, streams, duration, playback decision & reasons for this browser), player.
 - Player: outside AirPlay-capable Safari, computes a browser profile (MediaSource.isTypeSupported / canPlayType for containers & codecs, incl.
   `video/mp4; codecs="hvc1"`, `audio/mp4; codecs="ac-3"`/`"ec-3"`), POSTs `/playback`, then: direct → `<video src>`;
-  HLS → native if `canPlayType('application/vnd.apple.mpegurl')` (Safari) else hls.js. Seek past encoded range →
+  HLS → native when AirPlay-capable Safari (`supportsAirPlay`) or when `Hls.isSupported()` is false and `canPlayType('application/vnd.apple.mpegurl')` is truthy, else hls.js (desktop Chromium exposes BuiltInHlsPlayer via `canPlayType`, which stalls video on fMP4 HLS and ignores `#EXT-X-START`). Seek past encoded range →
   new playback with `startSec` (display time = startSec + currentTime). DELETE session on local leave.
   AirPlay-capable Safari requests the `airplay` profile and gives its native video element a server URL,
   never an MSE blob. Text `subtitleKey` selects an HLS subtitle rendition; `subtitleIndex` still burns a
   bitmap track. The picker opens synchronously in the click; availability and wireless state are distinct.
 - **Player chrome** (`pages/Play.svelte`, `components/Player.svelte`, `components/PlayerControls.svelte`): Play fills
   the browser window (a fixed layer, not the Fullscreen API; App leaves the header and tab bar out), the picture
-  letterboxed on black; the full screen button still uses the Fullscreen API on the frame. Until a frame is ready the
-  stream's own backdrop — the picture the item's page opens on — is shown dimmed (`--dim-loading-art`) and fades out,
+  letterboxed on black; the full screen button still uses the Fullscreen API on the frame. Until a frame is ready (`canplay`, `playing`, `resize`, or `timeupdate` with nonzero video dimensions, or `wireless`) the
+  stream's own backdrop — the picture the item's page opens on — is shown dimmed (`--dim-loading-art`) and fades out;
+  playback advancing 1.5 s with zero video dimensions fails instead of playing audio behind the loading art,
   and the buffering spinner is cleared when the element fails (it only ever stops on `playing`), so nothing turns
   behind the error. An overlay over it: the
   title at the top, the page's `h1` (a film: its title and year; an episode: show · SxxEyy above its title), how it
@@ -661,8 +662,9 @@ Svelte 5 (runes) + Vite + TypeScript, hls.js. No UI framework; small hand-writte
   this browser will do with the file (the method as a badge in the heading, a sentence saying it, and the reasons
   under it when there are any), then the file's own facts: its name, the folder that holds it, container, video
   (codec and resolution), audio, duration, size and bitrate, below them the streams that are video or audio
-  (resolution and pixel format, channels as a word, language, title, default) and the subtitles, with Manage
-  subtitles. The folder is the server's (`ItemDetail.folder`, the directory of the file it read): the name alone has
+  (resolution and pixel format, channels as a word, language, title, default) and a subtitles table (`#`, type,
+  format, details such as embedded/sidecar and burned in when selected, language name, title or sidecar path, and
+  flags), with Manage subtitles. The folder is the server's (`ItemDetail.folder`, the directory of the file it read): the name alone has
   none in it, and a file straight in a library folder has that folder. A fact the server has no value for reads
   "Unknown". Tested by `e2e/item-file-ui.mjs` (a film, a file in the library's own folder, an episode).
 - **Library cache** (`lib/library.svelte.ts` on `lib/rowstore.svelte.ts`, `lib/details.svelte.ts`): two lists, each

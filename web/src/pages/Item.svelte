@@ -12,8 +12,12 @@
     formatClock,
     formatDuration,
     formatVideoSpec,
+    isExternalSubtitle,
     languageLabel,
     methodLabel,
+    subtitleDetails,
+    subtitleFormatLabel,
+    trackFlags,
   } from '../lib/format';
   import { detail as loadDetail } from '../lib/details.svelte';
   import { ensureLibrary, episodesOf, findItem, markWatched, versionsOf, type LibraryRow } from '../lib/library.svelte';
@@ -244,10 +248,6 @@
       if (s.profile) parts.push(s.profile);
     }
     return parts.join(', ');
-  }
-
-  function streamFlags(s: Stream): string {
-    return [s.default && 'default', s.forced && 'forced'].filter(Boolean).join(', ');
   }
 
   const epTitle = (e: EpisodeCard) => e.episodeTitle || `Episode ${e.episode ?? ''}`.trim();
@@ -602,22 +602,31 @@
           </section>
 
           <section class="file-block">
-            <h3 class="editorial-kicker">Streams</h3>
-            <div class="scroll">
-              <table class="table">
+            <h3 class="editorial-kicker" id="streams-title">Streams</h3>
+            <!-- svelte-ignore a11y_no_noninteractive_tabindex (scrollable table region: allows keyboard scrolling on narrow screens) -->
+            <div class="scroll" tabindex="0" role="region" aria-labelledby="streams-title">
+              <table class="table" aria-labelledby="streams-title">
                 <thead>
-                  <tr><th>#</th><th>Type</th><th>Codec</th><th>Details</th><th>Language</th><th>Title</th><th>Flags</th></tr>
+                  <tr>
+                    <th scope="col">#</th>
+                    <th scope="col">Type</th>
+                    <th scope="col">Codec</th>
+                    <th scope="col">Details</th>
+                    <th scope="col">Language</th>
+                    <th scope="col">Title</th>
+                    <th scope="col">Flags</th>
+                  </tr>
                 </thead>
                 <tbody>
                   {#each av as s (s.index)}
                     <tr>
-                      <td>{s.index}</td>
+                      <td class="tabular">{s.index}</td>
                       <td>{s.type}</td>
                       <td>{codecLabel(s.codec)}{#if s.codecTag && s.type === 'video'} <span class="muted">({s.codecTag})</span>{/if}</td>
                       <td>{streamDetails(s)}</td>
                       <td>{s.language ?? ''}</td>
                       <td>{s.title ?? ''}</td>
-                      <td>{streamFlags(s)}</td>
+                      <td>{trackFlags(s)}</td>
                     </tr>
                   {:else}
                     <tr><td colspan="7" class="muted">No video or audio streams.</td></tr>
@@ -628,16 +637,38 @@
           </section>
 
           <section class="file-block">
-            <h3 class="editorial-kicker">Subtitles</h3>
+            <h3 class="editorial-kicker" id="subtitles-title">Subtitles</h3>
             {#if d.subtitles.length}
-              <ul class="reasons">
-                {#each d.subtitles as sub (sub.key)}
-                  <li>
-                    {sub.title || sub.language || sub.key}
-                    <span class="muted">{sub.format}{sub.image ? ', image (burned in when selected)' : ''}{sub.external ? ' (sidecar)' : ''}</span>
-                  </li>
-                {/each}
-              </ul>
+              <!-- svelte-ignore a11y_no_noninteractive_tabindex (scrollable table region: allows keyboard scrolling on narrow screens) -->
+              <div class="scroll" tabindex="0" role="region" aria-labelledby="subtitles-title">
+                <table class="table" aria-labelledby="subtitles-title">
+                  <thead>
+                    <tr>
+                      <th scope="col">#</th>
+                      <th scope="col">Type</th>
+                      <th scope="col">Format</th>
+                      <th scope="col">Details</th>
+                      <th scope="col">Language</th>
+                      <th scope="col">Title</th>
+                      <th scope="col">Flags</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {#each d.subtitles as sub (sub.key)}
+                      {@const lang = languageLabel(sub.language)}
+                      <tr>
+                        <td class="tabular">{isExternalSubtitle(sub) ? '—' : sub.key}</td>
+                        <td>{sub.image ? 'image' : 'text'}</td>
+                        <td>{subtitleFormatLabel(sub.format)}</td>
+                        <td>{subtitleDetails(sub)}</td>
+                        <td>{#if lang}{lang}{:else}<span class="muted">Unknown</span>{/if}</td>
+                        <td>{sub.title || sub.path || ''}</td>
+                        <td>{trackFlags(sub)}</td>
+                      </tr>
+                    {/each}
+                  </tbody>
+                </table>
+              </div>
             {:else}
               <p class="muted">No subtitles attached to this file.</p>
             {/if}
@@ -680,9 +711,8 @@
     episode={item.episode ?? undefined}
     subtitles={detail.data?.subtitles ?? []}
     onchange={(newSubs) => {
-      if (detail.data) {
-        detail.data.subtitles = newSubs;
-      }
+      if (shown) shown = { ...shown, subtitles: newSubs };
+      if (fresh) fresh = { ...fresh, subtitles: newSubs };
     }}
   />
 {/if}
@@ -822,14 +852,12 @@
   .reasons li + li {
     margin-top: var(--space-0350);
   }
-  .reasons .muted {
-    margin-left: var(--space-0600);
-  }
   .wrap {
     overflow-wrap: anywhere;
   }
   .scroll {
     overflow-x: auto;
+    border-radius: var(--radius-xs);
   }
   @media (max-width: 600px) {
     .siblings {
