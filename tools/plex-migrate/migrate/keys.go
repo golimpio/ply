@@ -16,7 +16,7 @@ const keysWhere = "ply's Settings (or " + config.TMDBKeyEnv + ", " + config.TVDB
 
 // noMatchHint ends what CheckKeys says: the way to go on without matching.
 const noMatchHint = "or pass -no-match to migrate the rest without matching the titles. " +
-	"No folder was added and nothing was migrated."
+	"No folder was added and nothing was migrated"
 
 // CheckKeys tests, before anything is done, the keys the matching of Plex's items
 // needs, the way the Test button of ply's settings page does. Films are matched at
