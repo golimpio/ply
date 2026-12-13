@@ -699,7 +699,7 @@ const scenarios = {
   // the specials counted in the show's counts; the season button not following its season.
   async 'a season and the specials (n=0) are marked by their season; a season card gets its check'(browser) {
     const { context, page } = await open(browser, { hash: showHash(0) });
-    const seasonButton = page.locator('.season-head button');
+    const seasonButton = page.locator('.season-head > button');
     await seasonButton.waitFor();
     check('the specials’ button names them', (await seasonButton.textContent())?.trim() === 'Mark specials as watched', await seasonButton.textContent());
     await seasonButton.focus();
@@ -707,7 +707,7 @@ const scenarios = {
     await page.keyboard.press('Enter');
     await until(() => mock.puts.length > 0);
     await sleep(100);
-    check('the focus stays on the season button while the answer is awaited', await focusOn(page, '.season-head button'));
+    check('the focus stays on the season button while the answer is awaited', await focusOn(page, '.season-head > button'));
     release();
     check('it puts to season 0', putIs(`/api/shows/${SHOW}/seasons/0/watched`, true), JSON.stringify(lastPut()));
     await until(async () => (await seasonButton.textContent())?.includes('unwatched'));
@@ -774,7 +774,7 @@ const scenarios = {
     // A season's mark refused: its card goes back, the error is said by the season.
     mock.hold = new Promise((r) => (release = r));
     await go(page, showHash(2));
-    await page.locator('.season-head button').click();
+    await page.locator('.season-head > button').click();
     await until(() => mock.puts.length > 1);
     check('the season card shows the check while it waits (positive control)', (await badgeOf(page.locator('#season-tab-2')))?.kind === 'done');
     release();
@@ -790,7 +790,7 @@ const scenarios = {
     const h2 = page.locator('.season-head h2');
     await h2.waitFor();
     check('it opens on Season 1, not the specials', (await h2.textContent()) === 'Season 1' && (await selectedTab(page))?.includes('Season 1'), await h2.textContent());
-    await page.locator('.season-head button').click();
+    await page.locator('.season-head > button').click();
     await until(() => mock.puts.length > 0);
     await until(async () => (await badgeOf(page.locator('#season-tab-1')))?.kind === 'done');
     await sleep(200);

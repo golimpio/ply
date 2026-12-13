@@ -61,6 +61,36 @@
   const current = $derived(season !== undefined && seasons.includes(season) ? season : (next?.season ?? seasons[0]));
   const list = $derived(episodes.filter((e) => (e.season ?? 0) === current));
 
+  // The episode list's view: thumbnails or a compact text list. The user's choice is remembered; with
+  // none, a long season (over 13) or a narrow screen reads as a list.
+  const EPISODE_VIEW = 'ply.episode-view';
+  let view = $state<'thumbnails' | 'list' | null>(readEpisodeView());
+  let narrow = $state(false);
+  function readEpisodeView(): 'thumbnails' | 'list' | null {
+    try {
+      const v = localStorage.getItem(EPISODE_VIEW);
+      return v === 'thumbnails' || v === 'list' ? v : null;
+    } catch {
+      return null;
+    }
+  }
+  function setEpisodeView(v: 'thumbnails' | 'list') {
+    view = v;
+    try {
+      localStorage.setItem(EPISODE_VIEW, v);
+    } catch {
+      // storage unavailable: kept for this visit only
+    }
+  }
+  const listMode = $derived(view === 'list' || (view === null && (list.length > 13 || narrow)));
+  $effect(() => {
+    const mq = window.matchMedia('(max-width: 600px)');
+    narrow = mq.matches;
+    const on = (e: MediaQueryListEvent) => (narrow = e.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  });
+
   const meta = $derived(detail.data?.meta);
   const summary = $derived(detail.data ?? showMeta(show));
   const seasonInfo = $derived(detail.data?.seasons.find((s) => s.season === current));
@@ -325,6 +355,10 @@
           >
             <Icon name="check" />{`Mark ${seasonWord(current)} as ${seasonDone ? 'unwatched' : 'watched'}`}
           </button>
+          <div class="view-toggle" role="radiogroup" aria-label="Episode view">
+            <button class="chip" role="radio" aria-checked={!listMode} onclick={() => setEpisodeView('thumbnails')}>Thumbnails</button>
+            <button class="chip" role="radio" aria-checked={listMode} onclick={() => setEpisodeView('list')}>List</button>
+          </div>
           {#if order}
             <!-- The order the season is read in: with the season shown, not a card of its own above the
                  row. It maps every season again, so it is described in words for a screen reader. -->
@@ -347,6 +381,7 @@
 
       <ol
         class="episodes"
+        class:list={listMode}
         id="season-panel"
         role={seasons.length > 1 ? 'tabpanel' : undefined}
         aria-labelledby={seasons.length > 1 ? `season-tab-${current}` : undefined}
@@ -356,12 +391,14 @@
           {@const r = epRating(ep)}
           {@const what = `Mark ${ep.episode ? episodeLabel(ep.season, ep.episode) : ep.episodeTitle || ep.title} as ${ep.watched ? 'unwatched' : 'watched'}`}
           <li>
-            <a class="ep" href={href.item(ep.id)} onclick={morph}>
-              <div class="thumb">
-                <Art item={ep} label={show} sizes="(max-width: 600px) 7.5rem, 13rem" />
-                {#if p > 0}<div class="bar"><span style:width="{p * 100}%"></span></div>{/if}
-                {#if ep.watched}<span class="watched"><WatchBadge badge={WATCHED} /></span>{/if}
-              </div>
+            <a class="ep" class:list={listMode} href={href.item(ep.id)} onclick={morph}>
+              {#if !listMode}
+                <div class="thumb">
+                  <Art item={ep} label={show} sizes="(max-width: 600px) 7.5rem, 13rem" />
+                  {#if p > 0}<div class="bar"><span style:width="{p * 100}%"></span></div>{/if}
+                  {#if ep.watched}<span class="watched"><WatchBadge badge={WATCHED} /></span>{/if}
+                </div>
+              {/if}
               <div class="text">
                 <div class="line">
                   <span class="num tabular">{ep.episode ?? ''}</span>
@@ -372,7 +409,7 @@
                   {#if r}<Rating entry={r} compact />{/if}
                   <span class="badges"><Badges item={ep} notable /></span>
                 </div>
-                {#if ep.overview}<p class="ep-overview">{ep.overview}</p>{/if}
+                {#if ep.overview && !listMode}<p class="ep-overview">{ep.overview}</p>{/if}
               </div>
             </a>
             <button class="btn icon mark" class:on={ep.watched} aria-disabled={marking} aria-label={what} title={what} onclick={() => mark({ item: ep }, !ep.watched, 'season')}>
@@ -483,6 +520,10 @@
   .season-head h2 {
     margin: 0;
   }
+  .view-toggle {
+    display: flex;
+    gap: var(--space-0500);
+  }
   .mark-error {
     margin: var(--space-0750) 0 0;
   }
@@ -575,9 +616,9 @@
     min-width: 1.75rem;
   }
   .title {
-    font-family: var(--font-display);
-    font-size: var(--fs-2xl-2);
-    font-weight: var(--fw-regular);
+    font-family: var(--font-text);
+    font-size: var(--fs-base);
+    font-weight: var(--fw-semibold);
     line-height: var(--lh-tight);
   }
   .small {
@@ -601,7 +642,13 @@
   .play {
     flex: none;
   }
+  .ep.list {
+    grid-template-columns: 1fr;
+  }
   @media (max-width: 600px) {
+    .about {
+      order: 1;
+    }
     .ep {
       grid-template-columns: 7.5rem 1fr;
       gap: var(--space-0800);
@@ -612,9 +659,6 @@
       padding-left: 0;
     }
     .ep-overview {
-      display: none;
-    }
-    .num {
       display: none;
     }
   }

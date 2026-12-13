@@ -601,8 +601,10 @@
             </table>
           </section>
 
-          <section class="file-block">
-            <h3 class="editorial-kicker" id="streams-title">Streams</h3>
+          <details class="file-details">
+            <summary class="editorial-kicker">Streams and subtitles</summary>
+            <section class="file-block">
+              <h3 class="editorial-kicker" id="streams-title">Streams</h3>
             <!-- svelte-ignore a11y_no_noninteractive_tabindex (scrollable table region: allows keyboard scrolling on narrow screens) -->
             <div class="scroll" tabindex="0" role="region" aria-labelledby="streams-title">
               <table class="table" aria-labelledby="streams-title">
@@ -678,6 +680,7 @@
               </button>
             </div>
           </section>
+          </details>
         {:else if detail.error}
           <p class="error">{detail.error}</p>
         {:else}
@@ -805,6 +808,13 @@
     display: grid;
     gap: var(--space-0750);
     min-width: 0;
+  }
+  .file-details {
+    display: grid;
+    gap: var(--space-1750);
+  }
+  .file-details > summary {
+    cursor: pointer;
   }
   /* The heading belongs to the reasons under it: more space over it, less under it. */
   .file-why {

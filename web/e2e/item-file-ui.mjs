@@ -151,6 +151,7 @@ const block = (page, title) => page.locator('section.file-block').filter({ has: 
 const headersOf = (page, title) => block(page, title).locator('thead th').allTextContents().then((hs) => hs.map((h) => h.trim()));
 const rowsOf = (page, title) => block(page, title).locator('tbody tr');
 const cellsOf = (rowLocator) => rowLocator.locator('td').allTextContents().then((cells) => cells.map((c) => c.trim()));
+const openFileDetails = (page) => page.locator('details.file-details summary').click();
 
 const scenarios = {
   // Mutants caught: the Folder row bound to `path` (the name again, under another label); the row
@@ -188,6 +189,7 @@ const scenarios = {
     check('the method is said in a sentence', (await page.locator('.plays').textContent())?.trim() === 'Video is re-encoded, audio is re-encoded.');
     const reasons = await block(page, 'Why this playback method').locator('li').allTextContents();
     check('the reasons are listed', reasons.length === 2 && reasons[0] === HEAT_REASONS[0], reasons.join(' | '));
+    await openFileDetails(page);
     const streams = await rowsOf(page, 'Streams').count();
     check('the streams are the video and audio ones', streams === 2, String(streams));
     const video = await cellsOf(rowsOf(page, 'Streams').nth(0));
@@ -215,6 +217,7 @@ const scenarios = {
     check('the name is the episode file’s', f.Name === EP_FILE, f.Name);
     check('the folder is the season’s folder', f.Folder === EP_DIR, f.Folder);
     check('the page is the episode', (await page.locator('.hero .meta').textContent())?.includes('S01E02'));
+    await openFileDetails(page);
     const subHeaders = await headersOf(page, 'Subtitles');
     check('subtitles headers match the stream table style', subHeaders.join('|') === '#|Type|Format|Details|Language|Title|Flags', subHeaders.join('|'));
     check('the subtitles are listed in the table', (await rowsOf(page, 'Subtitles').count()) === 1);
@@ -232,6 +235,7 @@ const scenarios = {
     const { context, page, errors } = await open(browser, 1280);
     await page.goto(`${base}/#/item/1`);
     await factsReady(page);
+    await openFileDetails(page);
     const subsBlock = block(page, 'Subtitles');
     const scrollRegion = subsBlock.locator('[role="region"][tabindex="0"]');
     check('subtitles table sits in a keyboard-scrollable region', (await scrollRegion.count()) === 1);
