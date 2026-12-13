@@ -139,21 +139,29 @@ actor PosterPaletteExtractor {
     }
 }
 
-/// A living chromatic field driven by `PosterPalette` and subtle `PhaseAnimator` control-point drift.
+/// A living chromatic field driven by `PosterPalette` and a subtle drift of the mesh's centre point.
+///
+/// The drift is a `KeyframeAnimator`, not a `PhaseAnimator`: a phase animator runs each step in a 5.5 s animated
+/// transaction, and a layout that lands in it (Home rebuilt by the Show tab labels switch, or laid out again
+/// after the player) animated the backdrop's own size, so it grew from the top-left corner over seconds. A
+/// keyframe animator only feeds the point to the mesh; the size follows the layout at once.
 struct LivingMeshBackdrop: View {
     let palette: PosterPalette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private enum DriftPhase: CaseIterable {
-        case origin, driftA, driftB
+    /// The centre point's stops, visited in order and back to the first, one `driftStep` each.
+    static let driftPoints: [SIMD2<Float>] = [SIMD2(0.50, 0.44), SIMD2(0.60, 0.36), SIMD2(0.40, 0.52)]
+    static let driftStep: TimeInterval = 5.5
 
-        var interiorPoint: SIMD2<Float> {
-            switch self {
-            case .origin: SIMD2(0.50, 0.44)
-            case .driftA: SIMD2(0.60, 0.36)
-            case .driftB: SIMD2(0.40, 0.52)
-            }
-        }
+    /// The centre point at `progress` stops along the loop (0 is the first stop, `driftPoints.count` the first again).
+    static func driftPoint(at progress: Double) -> SIMD2<Float> {
+        let count = driftPoints.count
+        let wrapped = progress.truncatingRemainder(dividingBy: Double(count))
+        let position = wrapped < 0 ? wrapped + Double(count) : wrapped
+        let index = min(Int(position), count - 1)
+        let fraction = Float(position - Double(index))
+        let from = driftPoints[index], to = driftPoints[(index + 1) % count]
+        return from + (to - from) * fraction
     }
 
     var body: some View {
@@ -162,12 +170,14 @@ struct LivingMeshBackdrop: View {
 
             if #available(iOS 18.0, tvOS 18.0, *) {
                 if reduceMotion {
-                    meshView(interior: DriftPhase.origin.interiorPoint)
+                    meshView(interior: Self.driftPoint(at: 0))
                 } else {
-                    PhaseAnimator(DriftPhase.allCases) { phase in
-                        meshView(interior: phase.interiorPoint)
-                    } animation: { _ in
-                        .easeInOut(duration: 5.5)
+                    KeyframeAnimator(initialValue: 0.0, repeating: true) { progress in
+                        meshView(interior: Self.driftPoint(at: progress))
+                    } keyframes: { _ in
+                        for stop in 1...Self.driftPoints.count {
+                            LinearKeyframe(Double(stop), duration: Self.driftStep, timingCurve: .easeInOut)
+                        }
                     }
                 }
             } else {

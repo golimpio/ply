@@ -189,6 +189,76 @@ nonisolated final class SpatialCanvasTests: XCTestCase {
         XCTAssertEqual(UIColor(topStops.last!.color).cgColor.alpha, 0.0, accuracy: 0.001)
     }
 
+    /// The backdrop takes a new size at once. Its drift once ran in a 5.5 s animated transaction, and a layout
+    /// that landed in it (Home rebuilt by the Show tab labels switch, or laid out again after the player)
+    /// animated the backdrop's own size: it grew from the top-left corner over seconds over a black screen.
+    @MainActor
+    func testBackdropFillsANewSizeAtOnce() async throws {
+        // Positive control: laid out at full size from the start, the mesh is bright at the far edge.
+        let direct = try await backdropBrightnessAtFarEdge(startingTiny: false)
+        XCTAssertGreaterThan(direct, 60, "Positive control: a backdrop sized from the start shows its mesh at the far edge")
+
+        // A page laid out before its container has a size: the backdrop appears tiny, then gets the window.
+        let resized = try await backdropBrightnessAtFarEdge(startingTiny: true)
+        XCTAssertGreaterThan(resized, direct / 2,
+                             "The mesh must reach the far edge at once, not grow into it (\(resized) against \(direct))")
+    }
+
+    /// The drift visits each stop in order and comes back to the first, so the repeating loop has no jump.
+    @MainActor
+    func testBackdropDriftLoopsThroughItsStops() {
+        let stops = LivingMeshBackdrop.driftPoints
+        XCTAssertEqual(stops.count, 3, "Precondition: three stops")
+        for (index, stop) in stops.enumerated() {
+            XCTAssertEqual(LivingMeshBackdrop.driftPoint(at: Double(index)), stop, "Stop \(index) is reached exactly")
+        }
+        XCTAssertEqual(LivingMeshBackdrop.driftPoint(at: Double(stops.count)), stops[0], "The loop ends where it starts")
+        let midway = LivingMeshBackdrop.driftPoint(at: 0.5)
+        XCTAssertEqual(midway.x, (stops[0].x + stops[1].x) / 2, accuracy: 0.0001)
+        XCTAssertEqual(midway.y, (stops[0].y + stops[1].y) / 2, accuracy: 0.0001)
+        let closing = LivingMeshBackdrop.driftPoint(at: 2.5)
+        XCTAssertEqual(closing.x, (stops[2].x + stops[0].x) / 2, accuracy: 0.0001, "The last leg heads back to the first stop")
+    }
+
+    /// The brightest channel of a red backdrop at its right edge, mid-height, 0.4 s after it gets a full window.
+    @MainActor
+    private func backdropBrightnessAtFarEdge(startingTiny: Bool) async throws -> UInt8 {
+        let red = PaletteColor(r: 0.9, g: 0.05, b: 0.05)
+        let palette = PosterPalette(topLeft: red, topRight: red, bottomLeft: red, bottomRight: red, center: red)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        defer { window.isHidden = true }
+        let root = UIViewController()
+        window.rootViewController = root
+        window.makeKeyAndVisible()
+
+        let host = UIHostingController(rootView: LivingMeshBackdrop(palette: palette))
+        root.addChild(host)
+        host.view.frame = startingTiny ? CGRect(x: 0, y: 0, width: 1, height: 1) : root.view.bounds
+        root.view.addSubview(host.view)
+        host.didMove(toParent: root)
+        host.view.layoutIfNeeded()
+        host.view.frame = root.view.bounds
+        try await Task.sleep(for: .milliseconds(400))
+
+        let format = UIGraphicsImageRendererFormat()
+        format.preferredRange = .standard
+        let snap = UIGraphicsImageRenderer(bounds: host.view.bounds, format: format).image { _ in
+            host.view.drawHierarchy(in: host.view.bounds, afterScreenUpdates: true)
+        }
+        let cg = try XCTUnwrap(snap.cgImage)
+        XCTAssertEqual(cg.width, Int(root.view.bounds.width * snap.scale), "Precondition: the backdrop has the window's size")
+        // The pixel, redrawn into a context whose byte order is known (RGBA), so the snapshot's own format doesn't matter.
+        let pixel = try XCTUnwrap(cg.cropping(to: CGRect(x: Int(Double(cg.width - 1) * 0.95), y: cg.height / 2, width: 1, height: 1)))
+        var rgba = [UInt8](repeating: 0, count: 4)
+        let context = try XCTUnwrap(CGContext(data: &rgba, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                              space: CGColorSpaceCreateDeviceRGB(),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(pixel, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        // The red mesh is bright; the base under it is near black.
+        return rgba[0...2].max() ?? 0
+    }
+
     #if os(iOS)
     @MainActor
     func testFilmEpisodeAndShowDetailHeroExtendToTopEdgeInsideNavigationController() async throws {
