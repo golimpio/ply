@@ -1,8 +1,6 @@
-# UI redesign plan: visual direction before implementation
+# UI redesign plan: evolving Lumière from shipped baseline
 
-Status: proposal for owner review, 6 November 2026. No production UI changes are authorized by this document alone.
-
-This plan supplements [UI-BRIEF.md](UI-BRIEF.md), [DESIGN.md](DESIGN.md), and [M10-RATINGS.md](M10-RATINGS.md). It records the owner's latest feedback and defines how an agent should explore the design. Earlier palettes, typography choices, component-library proposals, and the blanket rejection of glass in UI-BRIEF.md are prior design proposals, not confirmed owner preferences.
+Status: Lumière v2 baseline and work plan, 13 December 2026. Built on [UI-BRIEF.md](UI-BRIEF.md), [DESIGN.md](DESIGN.md), and [M10-RATINGS.md](M10-RATINGS.md).
 
 ## 1. The brief
 
@@ -18,7 +16,7 @@ Improve the quality and identity of Ply without making a personal collection har
 - Selecting a film opens useful film information before playback.
 - TV details must make seasons and episodes immediately practical to navigate.
 - Ratings deserve intentional space, including multiple sources where available.
-- Browse hundreds of films and shows with continuous scrolling and alphabetical jump navigation. Numbered pages are a regression.
+- Browse hundreds of films and series with continuous scrolling and alphabetical jump navigation. Numbered pages are a regression.
 - Plex provides a useful baseline. Change familiar behavior when the replacement improves the experience.
 - The earlier Cinema and Cinematheque explorations had appealing atmosphere. Their catalogue navigation was inadequate.
 - Restrained translucent controls are worth exploring, as in the Infuse reference.
@@ -87,7 +85,7 @@ These are working labels, not approved themes. Use identical content and tasks s
 - Keep stream and file details available to people who need them without making them the dominant visual language.
 - Use a route-backed detail view that works on small screens and supports Back. A small catalogue popup is not the primary browsing experience.
 
-### Show and episode details
+### Series and episode details
 
 - Keep show identity, selected season, and selected episode identity distinct.
 - Make season navigation visible and place episode thumbnails or a readable episode list near the main information.
@@ -111,7 +109,7 @@ Reuse the current Rating.svelte, Ratings.svelte, rating preferences, and RatingE
 
 ### Material and motion
 
-Compare translucent and opaque controls in the same composition. Glass is an experiment, not a requirement or blanket prohibition.
+Compare the retained glass surfaces and opaque artwork badges in both themes.
 
 - Limit translucency to small functional surfaces where it helps separation.
 - Test over bright, dark, and busy artwork, with an opaque fallback.
@@ -122,93 +120,81 @@ Compare translucent and opaque controls in the same composition. Glass is an exp
 - Remote playback should state the active target clearly. Do not change Home into a controller without an explicit, understandable transition.
 
 ## 4. Execution in stages
+### Stage 0 — Lumière as shipped (baseline at `e7db0ed`)
 
-### Stage 0 — Establish the baseline
+Lumière landed on 11 November 2026 (`86288f5`) and evolved through ~30 follow-up commits. Before changing behaviour or pixels, we record what shipped, what stays, what changes, and what is removed:
 
-Read AGENTS.md and the linked project specifications. Inspect the current Home, collection, film, show, and mobile views. Record what already works and what the redesign must preserve.
+- **What `86288f5` and follow-ups introduced:**
+  - `86288f5`: self-hosted typography (`Instrument Serif`, `Plus Jakarta Sans`, `JetBrains Mono` in `web/public/fonts/`) and dual theme (`Cinema Dark` default + `Warm Paper` light via `data-theme="light"` and `localStorage` `'ply.theme'`).
+  - `1e89c25`, `c19f691`: full-bleed ambient film wash and projection-light `--tint` room glow.
+  - `c7fe951`: interactive Home evening mood "lens" bar and Shuffle button.
+  - `af9362b`: monochromatic rating icons and a hard-coded Rotten-Tomatoes-first priority list on Home.
+  - `d257e02`: `:focus-visible` ring turned off by default (`--focus-ring: none`) behind a Settings › Details "Focus borders" switch.
+  - `4972b12`: day/night theme icon toggle in the header bar.
+  - `49c8c99`, `47b4c12`: 50/50 Double Bill spread (Feature I + Feature II companion) with Continue watching moved to a rail below.
+  - `1e87ae1`, `e4ce567`: `.editorial-title` / `.editorial-brief` classes and strict DRY token enforcement (`web/scripts/check-tokens.mjs`).
+  - `59be881`: season-row arrow focus-ring clearance.
 
-Select representative, authorized artwork and data: a long title, a short title, bright and dark backdrops, logos with different proportions, missing art, sparse ratings, multiple seasons, and progress/no-progress states.
+- **Retain** Cinema Dark and Warm Paper, the self-hosted fonts, projection-light `--tint`, editorial typography and poster grids.
+- **Target** desktop (Mac), tablet (iPad) and phone. Cover TV playback through the browser's cast controller. TV-browser D-pad input and scroll benchmarks, native apps, Go/API changes without explicit approval, and framework or UI kit migrations are outside this pass.
+- **Baseline evidence:** mocked before screenshots and a contact sheet were captured at 390, 1280 and 1920 px in both themes. Use 390 and 1280 px for the Home comparison, and 768 px for new tablet coverage. Keep the captures outside the public repository.
+- **Baseline test issues:** `npm run e2e` runs the live player test and requires a running Ply server. Use `make e2e-web` for the mocked suite. The baseline `e2e:visual` hover check matches both Double Bill Details links. Recheck it after WP3 removes the second feature.
 
-Use the current image-serving route or an authorized private snapshot. Keep private paths, tokens, viewing history, and data exports outside this public repository. Label any simulated state. Existing snapshot material may have no real progress; never imply that invented progress is live user data.
+### WP0 — Sync the spec (Gate 0)
 
-Output: a short baseline with screenshots, content selection, and constraints. List any proposed new data separately from what exists.
+Bring this plan and [UI-BRIEF.md](UI-BRIEF.md) into line with the handoff. Review and commit the two docs together before editing web code.
 
-### Stage 1 — Art direction, before a functional prototype
+### WP1 — Focus outlines (paused)
 
-Produce two genuinely different high-fidelity visual studies using the same real artwork, text, and available ratings:
+Keep the existing Settings › Details **Focus borders** switch off by default.
 
-1. Home.
-2. Film details.
-3. Show details with seasons and episodes visible.
+### WP2 — Tablet and phone tap targets
 
-Show all three on desktop and phone for each study, in a comparison sheet plus readable individual views. Include a compact browser view to demonstrate that the direction can support collection density. Use enough real content to assess composition; generic gradient rectangles cannot establish a cinematic design.
+Add `--target-min: 2.75rem` (44 px) and use it for shared buttons and chips, narrow player controls, Back, rail arrows, episode mark/play buttons, and the alphabetical jump rail. Expand the jump rail's hit areas while keeping its letters compact.
 
-A small glass-versus-solid control comparison can accompany the studies. Do not build three complete applications or select a new framework to produce this work.
+### WP3 — Home (Gate 3)
 
-Present a clear recommendation and explain a few concrete tradeoffs. Do not call either result “premium” as a substitute for showing its quality.
+- Put **Continue watching** first whenever there is progress. Include the next unwatched episode of an active series when the cached data supports it.
+- Choose one feature in this order: newest unwatched film with a backdrop, newest film with a backdrop, then newest film. Render from the library entry immediately and enrich it when details arrive.
+- Remove the mood lens, Shuffle, Double Bill, numbered rail prefixes, invented curation copy and the hidden geography preference. Use the shared Ratings component with the M10 primary preference and up to two additional shown sources. Compute live `Ends HH:MM` through the shared format helper.
+- Keep **Highest rated** (primary source named, descending order, unrated titles excluded), **Under 100 minutes** (positive durations up to 6,000 seconds and live end times), **New releases** (recent release years first), **Recently added** (grouped by series), **Coming up**, and genre rails.
+- Update `e2e/watched-ui.mjs`, add `e2e/home-ui.mjs`, and capture mocked before/after shots in both themes at 390 and 1280 px.
 
-**Review point:** the owner identifies what to keep, change, and remove using specific visual examples. Record the selected composition and rejected alternatives. If neither study is convincing, revise the art direction before implementing production components.
+### WP4 — Opaque badges and limited glass (Gate 4)
 
-### Stage 2 — Prove the interaction
+- Allow `backdrop-filter` on the header, phone tab bar, dialogs, search palette and season-row arrows.
+- Make poster and classification badges, rating chips, panel and callout cards, and the Home setup panel opaque. Use `--surface-badge` with at least 4.5:1 text contrast and shared position tokens for poster badges. Capture both bright and dark artwork in the comparison.
 
-Build one focused prototype of the chosen direction, with the existing route structure and representative collection scale.
+### WP5 — Film and series filters
 
-Demonstrate:
-- Home to collection to film details and Back, with position preserved.
-- Continuous collection scrolling and an alphabetical jump.
-- Filtering and sorting without losing orientation.
-- Show selection, season switching, episode selection, and return.
-- Ratings with many, few, and no available providers.
-- Keyboard, touch, and reduced-motion behavior.
+- Keep sort chips visible. Put filter toggles and Minimum rating in one **Filters** menu using the shared Menu component. Show the active count visually and in the accessible label, offer **Clear filters**, and keep the state in the URL hash so Back restores it.
+- Films filters are 4K, HDR, Unwatched, Under 100 min and Minimum rating. Series filters are Unwatched, In progress and Minimum rating.
 
-If proposing a signature interaction, demonstrate it alongside the current behavior and explain the benefit. A beautiful transition that loses position or slows selection fails this stage.
+### WP6 — Episode lists and mobile details
 
-Output: a runnable prototype, captured states, and a list distinguishing working behavior from simulation. Do not disguise missing functionality behind a polished screenshot.
+- Default to a compact list when a season exceeds 13 episodes or the viewport is narrower than 600 px. Remember an explicit Thumbnails / List preference under `ply.episode-view`.
+- Keep episode numbers visible on phones, use Plus Jakarta Sans for titles, put seasons and episodes ahead of About on narrow screens, and target the active or next episode from the hero's Subtitles action.
+- Keep previous/next episode links easy to reach and make **File and playback** details collapsible.
 
-### Stage 3 — Validate visual and practical quality
+### WP7 — Cast controller (Gate 7)
 
-Compare the chosen direction against the baseline using the same tasks and content.
+- With AirPlay active, retain a controller across routes. Correct the wide-layout bottom inset and expose the device name, play/pause, 10-second back and forward, progress, audio and subtitles, and Disconnect.
+- Keep skip and Stop visible in the phone player while casting. Change text subtitles without reloading the video element, persist the subtitle selection, and align bitmap subtitle handling with item details.
+- At Gate 7, confirm whether this pass also adds a Google Cast sender for the existing Chromecast profile or ships AirPlay first.
 
-- Desktop, phone, and tablet layouts; narrow-width and 200% zoom stress checks.
-- Readability over bright/dark artwork, long text, missing images, and delayed images.
-- Ratings and episode navigation remain visible and understandable.
-- Keyboard focus, Back behavior, contrast, touch targets, and reduced motion.
-- Time and effort to resume, find a known title, jump to a letter, inspect ratings, and choose an episode.
-- Initial useful content appears before slow artwork; reserve image dimensions and avoid layout jumps.
+### WP8 — Artwork loading, shared detail UI and type scale (Gate 8)
 
-Visual approval is an owner's taste decision. Navigation correctness, accessibility, and performance require observable evidence. Record both separately instead of giving the design an invented aesthetic score.
+- Keep a fallback tile visible while an image loads and number season fallbacks. Route Play through the shared detail cache and prefetch card and next-episode details on hover/touch.
+- Share detail loading, hero framing, About and title dialogs between film and series details. Consolidate duplicate Versions and Subtitles controls on the item page.
+- Merge the interim font-size tokens into one ordered 11-step scale. Check the mapping with `web-check` and compare the visual captures before committing.
 
-### Stage 4 — Implement the approved direction in small slices
+### WP9 — Copy, docs and validation (final gate)
 
-Implement only after the visual direction and interaction behavior are reviewed.
+- Use **Films** and **Series** in user-facing copy, use Australian English, and give empty states an action where one is available.
+- Sync [DESIGN.md](DESIGN.md), [UI-BRIEF.md](UI-BRIEF.md), and this plan with the shipped behaviour.
+- Run `web-check`, `web-build`, `web-test`, the mocked `make e2e-web` suite, and `e2e:visual` in both themes. Cover the desktop, tablet and phone layouts, 200% zoom, an axe audit and the cast controller. Confirm before adding an audit dependency if its licence or policy requires approval.
+- Rebuild `bin/ply` using `ply-build`.
 
-Suggested order: shared visual primitives, collection/detail navigation, film details, show details, Home, then remaining responsive and state refinements. Adjust order to the actual dependency audit.
+## 5. Review and verification
 
-Reuse current routes, playback lifecycle, API contracts, rating components, and image delivery. Extract tokens from the selected design. Do not make typography, palette, or a component-library migration the first irreversible decision.
-
-Follow project testing and independent code-review requirements. Every fix needs its regression test and mutant demonstration as required by AGENTS.md. Verify the rendered result in the browser; passing build checks cannot establish visual quality. Leave no preview processes running.
-
-## 5. Definition of a successful first milestone
-
-The first milestone is complete when:
-
-- Two coherent visual directions can be compared using real content.
-- Home is quieter than the dense reference while retaining clear priorities.
-- Film details have a deliberate information and ratings hierarchy.
-- Show details make seasons and episodes practical.
-- A browser example demonstrates usable density and continuous navigation.
-- Desktop and phone belong to the same visual system.
-- Every proposal states what exists, what is simulated, and what would need new data.
-- The owner can point to specific choices worth carrying forward.
-
-It is not complete merely because an agent produced many screens, introduced glass, or used the word “futuristic.”
-
-## 6. Prompt for the next design agent
-
-> Read AGENTS.md, docs/UI-REDESIGN-PLAN.md, docs/UI-BRIEF.md, and the relevant current UI. Execute Stage 0 and Stage 1 only. Create two high-fidelity visual directions for the same Home, film detail, and show detail content, on desktop and phone, plus a collection-browser density example. Use authorized real artwork and available ratings; label simulated state and keep private data out of the public repository. Preserve continuous collection browsing, alphabetical jumps, practical seasons/episodes, and plain copy. Show a recommendation with concrete tradeoffs. Do not change production UI, add a framework, or proceed to implementation before visual review.
-
-## 7. Evidence and boundaries
-
-This proposal draws on the owner's reference images and feedback, the current UI brief and design specification, the M10 ratings specification, and the existing web rating components/API types inspected on 6 November 2026.
-
-It does not claim a fresh end-to-end audit of all current screens, measured usability improvements, implemented handoff features, or visual approval. Those are explicit outputs of the stages above.
+Keep each package in a small reviewed commit on local `main`. Request peer review through plumb and address the findings before moving to the next package. Use mocked fixtures for screenshots. Prove each behaviour fix with a regression test that fails against the mutant, with a positive control for any absence assertion. Review the Home and poster badge captures at Gates 3 and 4, the cast scope at Gate 7, the type scale at Gate 8, and validation at the final gate.

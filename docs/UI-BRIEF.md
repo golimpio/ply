@@ -1,5 +1,9 @@
 # ply UI brief: design sprint, step 1
 
+> **Status (13 Dec 2026):** The shipped direction is **Lumière** (`86288f5`, 11 Nov 2026). See
+> [UI-REDESIGN-PLAN.md](UI-REDESIGN-PLAN.md) for the Lumière v2 plan for desktop, tablet and phone,
+> including browser casting controls and the paused focus-outline work.
+
 > **Status (2026-11-06): the three directions below were rejected.** The owner judged their prototypes "a step down
 > from what we have today". The current UI is evolved instead (see DESIGN.md › Styles and UI-REDESIGN-PLAN.md).
 > What remains useful: the audience and jobs, the constraints, and the findings on the current UI (the Home hero
