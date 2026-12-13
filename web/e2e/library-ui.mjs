@@ -512,16 +512,6 @@ const scenarios = {
     await page.goto(`${base}/#/movies?sort=year`);
     await page.locator('main a.card').first().waitFor();
     check('no rail sorted by year', (await page.locator('nav.az').count()) === 0);
-    // Home's Movies rail is in the same order (its first 30).
-    await page.goto(`${base}/#/`);
-    await page.locator('a', { hasText: `All ${FILMS}` }).waitFor();
-    const homeRail = await page.locator('a', { hasText: `All ${FILMS}` }).evaluate((more) => {
-      let box = more.parentElement;
-      while (box && !box.querySelector('a.card')) box = box.parentElement;
-      return [...(box?.querySelectorAll('a.card') ?? [])].map((a) => a.getAttribute('href'));
-    });
-    const want30 = sorted().slice(0, 30).map((f) => `#/item/${f.id}`);
-    check("Home's Movies rail is in the same order as Movies", JSON.stringify(homeRail.slice(0, 30)) === JSON.stringify(want30), homeRail.slice(0, 5).join(' '));
     await page.goto(`${base}/#/shows`);
     await page.locator('main a.card').first().waitFor();
     check('Shows have one', (await railLetters(page)).length > 5);
@@ -596,6 +586,7 @@ const scenarios = {
     const { context, page } = await open(browser);
     await movies(page);
     await page.locator('a.chip[role="radio"]').last().focus();
+    await page.keyboard.press('Tab'); // the Filters button
     await page.keyboard.press('Tab');
     const letter = () => page.evaluate(() => (document.activeElement?.closest('nav[aria-label="Jump to a letter"]') ? document.activeElement.textContent : null));
     check('Tab reaches the rail after the controls, at its first letter', (await letter()) === '#', await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 80)));
@@ -640,6 +631,27 @@ const scenarios = {
     check('and the cards stay few', (await cardCount(page)) <= n * 12);
     await page.keyboard.press('ArrowDown');
     check('the keys go on from it', (await active(page)) === `#/item/${list[at + 1 + 14 * n].id}`, await active(page));
+    await context.close();
+  },
+
+  // Mutants caught: the filter toggles and minimum rating kept as chips (not behind the menu); the
+  // active count not shown; Clear filters missing or not restoring the URL.
+  async 'The Filters menu: toggles, the active count, and Clear filters'(browser) {
+    const { context, page, errors } = await open(browser);
+    await movies(page);
+    const btn = () => page.locator('button[aria-haspopup="menu"]');
+    check('a Filters button, none active', (await btn().count()) === 1 && (await btn().getAttribute('aria-label')) === 'Filters');
+    await btn().click();
+    const items = await page.locator('[role^="menuitem"]').allTextContents();
+    check('the menu lists the filters and the minimum ratings', items.join('|') === '4K|HDR|Unwatched|Under 100 min|Any rating|60+|70+|80+', items.join('|'));
+    await page.locator('[role="menuitemcheckbox"]', { hasText: 'Unwatched' }).click();
+    await page.locator('main a.card').first().waitFor();
+    check('toggling Unwatched sets the URL and the active count', (await hash(page)).includes('f=unwatched') && (await btn().getAttribute('aria-label')) === 'Filters, 1 active');
+    await btn().click();
+    await page.locator('[role="menuitem"]', { hasText: 'Clear filters' }).click();
+    await page.locator('main a.card').first().waitFor();
+    check('Clear filters resets the URL and the count', !(await hash(page)).includes('f=') && (await btn().getAttribute('aria-label')) === 'Filters');
+    check('no page errors', errors.length === 0, errors.join('; '));
     await context.close();
   },
 

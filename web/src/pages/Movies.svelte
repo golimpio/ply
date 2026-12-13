@@ -38,6 +38,7 @@
   const shown = $derived(
     all
       .filter((g) => filmPasses(g, { is4k, isHdr, filters: view.filters }) && passesMinRating(g.item, view.minRating))
+      .filter((g) => !view.filters.includes('under100') || (g.item.durationSec > 0 && g.item.durationSec <= 6000))
       .sort((a, b) => order[view.sort](a.item, b.item)),
   );
   const posters = $derived(prefersPosters(all.map((g) => g.item)));
@@ -68,6 +69,7 @@
       { value: '4k', label: '4K' },
       { value: 'hdr', label: 'HDR' },
       { value: 'unwatched', label: 'Unwatched' },
+      { value: 'under100', label: 'Under 100 min' },
     ]}
   />
 

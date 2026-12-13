@@ -1,9 +1,10 @@
 <script lang="ts">
   import { MIN_RATINGS } from '../lib/ratings';
   import type { Filter, LibraryView, Sort } from '../lib/router.svelte';
+  import Menu, { type MenuItem } from './Menu.svelte';
 
-  // Sort (one of), filters (any of) and a minimum rating (one of) for a library page; state lives
-  // in the URL hash, so a view can be bookmarked and Back undoes a change.
+  // Sort (one of) stays in plain view; the filters and a minimum rating (one of) live in one Filters
+  // menu. State lives in the URL hash, so a view can be bookmarked and Back undoes a change.
   let {
     view,
     sorts,
@@ -22,6 +23,25 @@
   const toggled = (f: Filter) =>
     view.filters.includes(f) ? view.filters.filter((x) => x !== f) : [...view.filters, f];
   const mins = [0, ...MIN_RATINGS];
+
+  // How many filters are on, plus the minimum rating when it is not "any".
+  const active = $derived(view.filters.length + (minRatings && view.minRating > 0 ? 1 : 0));
+
+  const items = $derived<MenuItem[]>([
+    ...filters.map((f) => ({
+      label: f.label,
+      href: link({ ...view, filters: toggled(f.value) }),
+      checked: view.filters.includes(f.value),
+    })),
+    ...(minRatings
+      ? mins.map((m) => ({
+          label: m ? `${m}+` : 'Any rating',
+          href: link({ ...view, minRating: m }),
+          checked: view.minRating === m,
+        }))
+      : []),
+    { label: 'Clear filters', href: link({ sort: view.sort, filters: [], minRating: 0 }), hidden: active === 0 },
+  ]);
 </script>
 
 <div class="controls">
@@ -30,21 +50,8 @@
       <a class="chip" role="radio" aria-checked={view.sort === s.value} href={link({ ...view, sort: s.value })}>{s.label}</a>
     {/each}
   </div>
-  {#if filters.length}
-    <div class="chips" aria-label="Show only">
-      {#each filters as f (f.value)}
-        <a class="chip" role="button" aria-pressed={view.filters.includes(f.value)} href={link({ ...view, filters: toggled(f.value) })}>
-          {f.label}
-        </a>
-      {/each}
-    </div>
-  {/if}
-  {#if minRatings}
-    <div class="chips" role="radiogroup" aria-label="Minimum rating">
-      {#each mins as m (m)}
-        <a class="chip" role="radio" aria-checked={view.minRating === m} href={link({ ...view, minRating: m })}>{m ? `${m}+` : 'Any rating'}</a>
-      {/each}
-    </div>
+  {#if filters.length || minRatings}
+    <Menu label="Filters" text="Filters" count={active} {items} />
   {/if}
 </div>
 

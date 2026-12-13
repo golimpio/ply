@@ -36,7 +36,10 @@
     rating: (a, b) => ratingScore(b.meta) - ratingScore(a.meta),
   };
   const shown = $derived.by(() => {
-    const list = all.filter((s) => passesMinRating(s.meta, view.minRating));
+    const list = all
+      .filter((s) => passesMinRating(s.meta, view.minRating))
+      .filter((s) => !view.filters.includes('unwatched') || s.counts.watchedEpisodes === 0)
+      .filter((s) => !view.filters.includes('inprogress') || s.counts.inProgress > 0);
     const by = order[view.sort];
     return by ? list.sort(by) : list;
   });
@@ -56,6 +59,10 @@
       { value: 'rating', label: 'Rating' },
     ]}
     minRatings
+    filters={[
+      { value: 'unwatched', label: 'Unwatched' },
+      { value: 'inprogress', label: 'In progress' },
+    ]}
   />
 
   {#if episodes.error && !episodes.loaded}

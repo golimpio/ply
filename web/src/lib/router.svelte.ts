@@ -2,7 +2,7 @@ import { tick } from 'svelte';
 import { settingsHash, settingsTab, type SettingsTab } from './settings-tabs';
 
 export type Sort = 'title' | 'added' | 'year' | 'duration' | 'rating';
-export type Filter = '4k' | 'hdr' | 'unwatched';
+export type Filter = '4k' | 'hdr' | 'unwatched' | 'under100' | 'inprogress';
 
 export interface LibraryView {
   sort: Sort;
@@ -27,7 +27,7 @@ export type Route =
   | { name: 'notfound' };
 
 const SORTS: Sort[] = ['title', 'added', 'year', 'duration', 'rating'];
-const FILTERS: Filter[] = ['4k', 'hdr', 'unwatched'];
+const FILTERS: Filter[] = ['4k', 'hdr', 'unwatched', 'under100', 'inprogress'];
 
 function libraryView(q: URLSearchParams, fallback: Sort): LibraryView {
   const s = q.get('sort') as Sort;
