@@ -1313,14 +1313,26 @@ nonisolated final class ModernUITests: XCTestCase {
                 .environment(PlaybackScene(presenter: PlayerPresenter()))
         )
         TestHosting.show(host, in: window)
-        let needs = ["heroFacts", "actionRow", "watchedButton", "restartButton", "detailRow.Video"]
+        let needs = ["heroFacts", "actionRow", "primaryWatchButton", "watchedButton", "watchedCircle",
+                     "restartButton", "restartCircle", "detailRow.Video"]
         for _ in 0..<100 where !needs.allSatisfy({ frames[$0] != nil }) {
             window.layoutIfNeeded()
             try await Task.sleep(for: .milliseconds(25))
         }
 
+        let primaryWatch = try XCTUnwrap(frames["primaryWatchButton"], "Expected primary Watch/Resume pill")
         let watched = try XCTUnwrap(frames["watchedButton"], "Expected Mark as watched")
+        let watchedCircle = try XCTUnwrap(frames["watchedCircle"], "Expected circular icon on Mark as watched")
         let restart = try XCTUnwrap(frames["restartButton"], "A film in progress offers Play from start")
+        let restartCircle = try XCTUnwrap(frames["restartCircle"], "Expected circular icon on Play from start")
+
+        XCTAssertEqual(primaryWatch.height, PlyDesign.detailPrimaryButtonHeight, accuracy: 0.5)
+        XCTAssertLessThan(primaryWatch.maxY, watched.minY, "Primary Watch/Resume pill sits above circular action row")
+        for (name, circle) in [("watchedCircle", watchedCircle), ("restartCircle", restartCircle)] {
+            XCTAssertEqual(circle.width, PlyDesign.iconButtonSize, accuracy: 0.5, "\(name) must be 44pt wide")
+            XCTAssertEqual(circle.height, PlyDesign.iconButtonSize, accuracy: 0.5, "\(name) must be 44pt tall")
+            XCTAssertEqual(circle.width, circle.height, accuracy: 0.5, "\(name) must be an exact 1:1 circle")
+        }
         // Buttons of one row are one height, whatever their symbol (`arrow.counterclockwise` is taller).
         XCTAssertEqual(restart.height, watched.height, accuracy: 0.5,
                        "Play from start (\(restart.height)) and Mark as watched (\(watched.height)) differ")

@@ -981,8 +981,7 @@ struct LibraryFilterBar<Sort: LibrarySortOption>: View {
                         systemImage: "arrow.counterclockwise",
                         color: .primary,
                         size: PlyDesign.filterPillHeight,
-                        glyphSize: 13,
-                        tintOpacity: 0.14
+                        glyphSize: 13
                     )
                 }
                 .buttonStyle(.plain)
@@ -1439,8 +1438,7 @@ struct FilterButtonLabel: View {
     var body: some View {
         GlassCircleIconLabel(
             systemImage: "line.3.horizontal.decrease",
-            color: hasActive ? .plyAccent : .white,
-            tintOpacity: 0
+            color: hasActive ? .plyAccent : .white
         )
         .accessibilityLabel("Filter")
     }

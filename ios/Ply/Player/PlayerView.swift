@@ -209,16 +209,29 @@ struct PlayerTimeline: View {
         let duration = transport.duration
         let position = transport.shownPosition
         let fraction = duration > 0 ? min(1, max(0, position / duration)) : 0
+        let trackHeight: CGFloat = dragging ? 8 : 6
+        let thumbSize: CGFloat = dragging ? 16 : 12
         HStack(spacing: PlyDesign.capsuleHorizontalPadding) {
             Text(Format.clock(position))
                 .playerFrame("elapsed")
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(.white.opacity(0.25))
-                    Capsule().fill(Color.plyAccent).frame(width: geo.size.width * fraction)
+                    Capsule()
+                        .fill(.white.opacity(0.28))
+                        .frame(height: trackHeight)
+                    Capsule()
+                        .fill(Color.plyAccent)
+                        .frame(width: max(duration > 0 ? trackHeight : 0, geo.size.width * fraction), height: trackHeight)
+                    if duration > 0 {
+                        Circle()
+                            .fill(.white)
+                            .frame(width: thumbSize, height: thumbSize)
+                            .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
+                            .offset(x: max(0, min(geo.size.width - thumbSize, geo.size.width * fraction - thumbSize / 2)))
+                    }
                 }
-                .frame(height: 4)
                 .frame(maxHeight: .infinity)
+                .animation(.snappy(duration: 0.15), value: dragging)
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0)
                     .updating($dragging) { _, state, _ in state = true }
@@ -246,7 +259,7 @@ struct PlayerTimeline: View {
         .foregroundStyle(.white)
         .padding(.horizontal, PlyDesign.capsuleHorizontalPadding + PlyDesign.capsuleVerticalPadding)
         .frame(height: PlyDesign.iconButtonSize)
-        .plyGlassCapsule(tintOpacity: 0.16)
+        .plyGlassCapsule(tintOpacity: PlyDesign.glassCircleTintOpacity)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Timeline")
         .accessibilityValue("\(Format.clock(position)) of \(Format.clock(duration))")
@@ -355,15 +368,66 @@ struct PlayerRouteButton: View {
     }
 }
 
-/// The TV's volume (the system's own slider, which drives an AirPlay route's volume).
+/// The TV's volume (the system's own slider, which drives an AirPlay route's volume), styled with a
+/// restrained white track and centered circular thumb so it never competes with the amber timeline.
 struct PlayerVolumeSlider: UIViewRepresentable {
     func makeUIView(context: Context) -> MPVolumeView {
-        let view = MPVolumeView()
-        view.tintColor = UIColor(Color.plyAccent)
+        let view = CenteredVolumeView()
+        view.setMinimumVolumeSliderImage(Self.trackImage(color: .white.withAlphaComponent(0.88)), for: .normal)
+        view.setMaximumVolumeSliderImage(Self.trackImage(color: .white.withAlphaComponent(0.22)), for: .normal)
+        view.setVolumeThumbImage(Self.thumbImage, for: .normal)
         return view
     }
 
     func updateUIView(_ uiView: MPVolumeView, context: Context) {}
+
+    private static func trackImage(color: UIColor) -> UIImage {
+        let size = CGSize(width: 8, height: 4)
+        let image = UIGraphicsImageRenderer(size: size).image { ctx in
+            color.setFill()
+            UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 2).fill()
+        }
+        return image.resizableImage(withCapInsets: UIEdgeInsets(top: 0, left: 2, bottom: 0, right: 2))
+    }
+
+    private static let thumbImage: UIImage = {
+        let size = CGSize(width: 14, height: 14)
+        return UIGraphicsImageRenderer(size: size).image { _ in
+            UIColor.white.setFill()
+            UIBezierPath(ovalIn: CGRect(origin: .zero, size: size)).fill()
+        }
+    }()
+
+    private final class CenteredVolumeView: MPVolumeView {
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            for subview in subviews where subview is UISlider {
+                subview.center = CGPoint(x: subview.center.x, y: bounds.midY)
+            }
+        }
+    }
+}
+
+/// Dedicated TV volume bar: speaker icons flanking `PlayerVolumeSlider` inside a glass capsule.
+struct PlayerVolumeBar: View {
+    var body: some View {
+        HStack(spacing: PlyDesign.capsuleHorizontalPadding) {
+            Image(systemName: "speaker.fill")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.white.opacity(0.65))
+                .accessibilityHidden(true)
+            PlayerVolumeSlider()
+                .frame(height: 28)
+            Image(systemName: "speaker.wave.3.fill")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.white.opacity(0.65))
+                .accessibilityHidden(true)
+        }
+        .padding(.horizontal, PlyDesign.capsuleHorizontalPadding + PlyDesign.capsuleVerticalPadding)
+        .frame(height: PlyDesign.iconButtonSize)
+        .plyGlassCapsule(tintOpacity: PlyDesign.glassCircleTintOpacity)
+        .accessibilityLabel("TV Volume")
+    }
 }
 
 /// The remote, in place of the picture while the play is on a TV (docs/M11-CLIENTS.md, "The remote"): the
@@ -395,8 +459,8 @@ struct PlayerRemoteView: View {
         ZStack {
             LivingMeshBackdrop(palette: palette)
                 .ignoresSafeArea()
-            VStack(spacing: PlyDesign.sectionSpacing) {
-                HStack {
+            VStack(spacing: PlyDesign.detailSectionSpacing) {
+                HStack(spacing: PlyDesign.glassCircleGroupSpacing) {
                     GlassIconButton(systemImage: "chevron.down", accessibilityLabel: "Hide remote", action: onCollapse)
                         .playerFrame("remoteCollapse")
                     Label {
@@ -404,11 +468,12 @@ struct PlayerRemoteView: View {
                     } icon: {
                         Image(systemName: "tv")
                     }
-                        .plyMicroSpecsStyle()
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .playerFrame("remoteRoute")
+                    .plyMicroSpecsStyle()
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .playerFrame("remoteRoute")
                     PlayerRouteButton(active: true)
+                        .playerFrame("remoteAirplay")
                 }
                 Spacer(minLength: 0)
                 Group {
@@ -420,7 +485,7 @@ struct PlayerRemoteView: View {
                 }
                 .clipShape(.rect(cornerRadius: PlyDesign.panelCornerRadius))
                 .shadow(color: .black.opacity(0.4), radius: 20, y: 10)
-                .frame(maxHeight: .infinity)
+                .frame(minHeight: 100, maxHeight: .infinity)
                 .accessibilityHidden(true)
                 .playerFrame("remotePoster")
                 VStack(spacing: PlyDesign.resultRowSpacing) {
@@ -440,12 +505,13 @@ struct PlayerRemoteView: View {
                 PlayerTimeline(transport: transport)
                     .playerFrame("remoteTimeline")
                 PlayerTransportButtons(transport: transport)
-                HStack(spacing: PlyDesign.glassCircleGroupSpacing) {
+                PlayerVolumeBar()
+                    .playerFrame("remoteVolume")
+                HStack(spacing: PlyDesign.remoteUtilitySpacing) {
                     PlayerSpeedMenu(transport: transport)
+                        .playerFrame("remoteSpeed")
                     PlayerTrackMenu(playback: playback)
-                    PlayerVolumeSlider()
-                        .frame(height: PlyDesign.iconButtonSize)
-                        .padding(.horizontal, PlyDesign.capsuleHorizontalPadding)
+                        .playerFrame("remoteTracks")
                     GlassIconButton(systemImage: "stop.fill", accessibilityLabel: "Stop", action: onStop)
                         .playerFrame("remoteStop")
                 }

@@ -121,6 +121,13 @@ struct ItemDetailView: View {
             title: title,
             facts: facts,
             playAccessibilityLabel: item.resumeSec > 0 ? "Resume" : "Play",
+            showsHeroPlay: {
+                #if os(iOS)
+                false
+                #else
+                true
+                #endif
+            }(),
             onPlay: {
                 let start = item.resumeSec > 0 ? item.resumeSec : 0
                 play(from: start)
@@ -160,7 +167,18 @@ struct ItemDetailView: View {
 
     @ViewBuilder
     private func actionButtons(_ item: Item, extraBottomSpacing: CGFloat) -> some View {
-        DetailActionRow(extraBottomSpacing: extraBottomSpacing) {
+        let startSec = item.resumeSec > 0 ? item.resumeSec : 0
+        DetailActionRow(
+            primaryTitle: {
+                #if os(iOS)
+                item.resumeSec > 0 ? "Resume" : "Watch"
+                #else
+                nil
+                #endif
+            }(),
+            onPrimary: { play(from: startSec) },
+            extraBottomSpacing: extraBottomSpacing
+        ) {
             // A film's own; an episode's title is its show's, whose trailer is on the show's page.
             if item.kind == "movie", let titleId = item.titleId {
                 TrailerButton(titleId: titleId)
@@ -170,16 +188,21 @@ struct ItemDetailView: View {
                 title: item.isWatched ? "Watched" : "Mark as watched",
                 systemImage: item.isWatched ? "checkmark.circle.fill" : "checkmark.circle",
                 prominent: item.isWatched,
-                tint: item.isWatched ? .plyAccent : nil
+                tint: item.isWatched ? .plyAccent : nil,
+                circleFrameId: "watchedCircle"
             ) {
                 setWatched(!item.isWatched)
             }
             .detailFrameReporter("watchedButton")
 
-            // A play in progress can start over; carrying on is the hero's play button, and what is left is in
+            // A play in progress can start over; carrying on is the primary button, and what is left is in
             // the facts line.
             if item.resumeSec > 0 {
-                DetailActionButton(title: "Play from start", systemImage: "arrow.counterclockwise") {
+                DetailActionButton(
+                    title: "Play from start",
+                    systemImage: "arrow.counterclockwise",
+                    circleFrameId: "restartCircle"
+                ) {
                     play(from: 0)
                 }
                 .detailFrameReporter("restartButton")
@@ -204,6 +227,7 @@ struct ItemDetailView: View {
             GlassCircleIconLabel(systemImage: "airplayvideo")
         }
         .buttonStyle(.plain)
+        .fixedSize()
         .accessibilityLabel("Play on Apple TV")
     }
 

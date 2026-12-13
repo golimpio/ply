@@ -203,6 +203,7 @@ struct PlySearchField: View {
 struct WrappingFlowLayout: Layout {
     var spacing: CGFloat = 8
     var lineSpacing: CGFloat = 8
+    var centered: Bool = false
 
     nonisolated static func computeLayout(
         sizes: [CGSize],
@@ -257,9 +258,17 @@ struct WrappingFlowLayout: Layout {
             lineSpacing: lineSpacing
         ).frames
 
+        var rowMaxX: [CGFloat: CGFloat] = [:]
+        if centered {
+            for frame in frames {
+                rowMaxX[frame.minY] = max(rowMaxX[frame.minY] ?? 0, frame.maxX)
+            }
+        }
+
         for (subview, frame) in zip(subviews, frames) {
+            let xOffset = centered ? max(0, (bounds.width - (rowMaxX[frame.minY] ?? 0)) / 2) : 0
             subview.place(
-                at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
+                at: CGPoint(x: bounds.minX + frame.minX + xOffset, y: bounds.minY + frame.minY),
                 proposal: ProposedViewSize(frame.size)
             )
         }
@@ -1108,7 +1117,7 @@ struct EpisodesFailure: View {
 extension View {
     /// A glass circle, darkened by default; `tint: .plyAccent` with opacity 1 is the selected state, the same
     /// amber a highlighted `plyControlPill` takes.
-    @ViewBuilder func plyGlassCircle(tintOpacity: Double = 0.18, tint: Color = .black) -> some View {
+    @ViewBuilder func plyGlassCircle(tintOpacity: Double = PlyDesign.glassCircleTintOpacity, tint: Color = .black) -> some View {
         #if os(iOS)
         glassEffect(
             tintOpacity > 0
@@ -1203,13 +1212,13 @@ struct HeroPlayButton: View {
     var body: some View {
         Button(action: action) {
             ZStack {
-                Image(systemName: "play.fill")
-                    .font(.system(size: PlyDesign.heroPlayGlyphSize, weight: .bold))
-                    .foregroundStyle(LinearGradient.plyAmber)
-                    .shadow(color: Color.black.opacity(0.28), radius: 3, y: 1)
-                    .offset(x: 2)
-                    .frame(width: PlyDesign.heroPlaySize, height: PlyDesign.heroPlaySize)
-                    .plyGlassCircle(tintOpacity: 0.20)
+                GlassCircle(size: PlyDesign.heroPlaySize, tintOpacity: PlyDesign.glassCircleTintOpacity) {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: PlyDesign.heroPlayGlyphSize, weight: .bold))
+                        .foregroundStyle(LinearGradient.plyAmber)
+                        .shadow(color: Color.black.opacity(0.28), radius: 3, y: 1)
+                        .offset(x: 2)
+                }
 
                 if let progress, progress > 0 {
                     Circle()
@@ -1237,7 +1246,7 @@ struct GlassCircleIconLabel: View {
     var color: Color = .white
     var size: CGFloat = PlyDesign.iconButtonSize
     var glyphSize: CGFloat = PlyDesign.iconButtonGlyphSize
-    var tintOpacity: Double = 0.16
+    var tintOpacity: Double = PlyDesign.glassCircleTintOpacity
     /// The chosen one of a group (Search's scope circles): filled in the accent, Control Center style, with a
     /// dark glyph, since white on the amber falls short of the 3:1 contrast an icon needs.
     var selected = false
@@ -1252,17 +1261,19 @@ struct GlassCircleIconLabel: View {
 }
 
 /// The glass circle every single control sits in, around any glyph: an icon (`GlassCircleIconLabel`) or a
-/// short text (the player's speed). Selected, it is filled in the accent.
+/// short text (the player's speed). Selected, it is filled in the accent. Locked to `1:1` with `.fixedSize()`.
 struct GlassCircle<Content: View>: View {
     var size: CGFloat = PlyDesign.iconButtonSize
-    var tintOpacity: Double = 0.16
+    var tintOpacity: Double = PlyDesign.glassCircleTintOpacity
     var selected = false
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         content()
             .frame(width: size, height: size)
+            .fixedSize()
             .plyGlassCircle(tintOpacity: selected ? 1 : tintOpacity, tint: selected ? .plyAccent : .black)
+            .clipShape(Circle())
             .contentShape(Circle())
     }
 }
@@ -1387,48 +1398,106 @@ struct PlyGlassPillBadge: View {
     }
 }
 
-/// Reusable Liquid Glass detail action button (`Trailer`, `Mark as watched`, `Play from start`, etc.).
+/// Primary full-width Watch / Resume pill CTA shown above circular detail actions on iOS detail pages.
+struct DetailPrimaryPlayButton: View {
+    let title: String
+    var systemImage: String = "play.fill"
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: systemImage)
+                    .font(.subheadline.weight(.semibold))
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+            }
+            .foregroundStyle(.black)
+            .frame(maxWidth: .infinity)
+            .frame(height: PlyDesign.detailPrimaryButtonHeight)
+            .background(.white, in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .detailFrameReporter("primaryWatchButton")
+    }
+}
+
+/// Reusable circular Liquid Glass detail action button (`Trailer`, `Mark as watched`, `Play from start`, etc.).
 struct DetailActionButton: View {
     let title: String
     let systemImage: String
     var prominent: Bool = false
     var tint: Color? = nil
+    var circleFrameId: String? = nil
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            DetailActionLabel(title, systemImage: systemImage)
+            DetailActionLabel(title, systemImage: systemImage, selected: prominent, circleFrameId: circleFrameId)
         }
         .plyDetailActionStyle(prominent: prominent)
         .tint(tint)
     }
 }
 
-/// The label of every detail action: one font and one height, so buttons side by side match whatever their
-/// symbol's own height (`arrow.counterclockwise` stands taller than `checkmark.circle`).
+/// The label of every detail action: on iOS, a 44×44 `GlassCircle` above a fixed-height caption so every
+/// button in the row shares the exact same circle and total height; on tvOS, a focus-friendly capsule label.
 struct DetailActionLabel<Icon: View>: View {
     let title: String
+    var selected: Bool = false
+    var circleFrameId: String? = nil
     @ViewBuilder let icon: () -> Icon
     @ScaledMetric(relativeTo: .subheadline) private var height = PlyDesign.detailActionLabelHeight
+    @ScaledMetric(relativeTo: .caption2) private var captionHeight = PlyDesign.detailActionCaptionHeight
 
     var body: some View {
+        #if os(iOS)
+        VStack(spacing: PlyDesign.detailActionCaptionSpacing) {
+            let circle = GlassCircle(selected: selected) {
+                icon()
+                    .font(.system(size: PlyDesign.iconButtonGlyphSize, weight: .semibold))
+                    .foregroundStyle(selected ? .black : .white)
+            }
+            if let circleFrameId {
+                circle.detailFrameReporter(circleFrameId)
+            } else {
+                circle
+            }
+
+            Text(title)
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(selected ? Color.plyAccent : .secondary)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .frame(width: PlyDesign.detailActionCircleColumnWidth, height: captionHeight, alignment: .top)
+        }
+        .contentShape(.rect)
+        #else
         Label { Text(title) } icon: { icon() }
             .font(.subheadline.weight(.semibold))
             .frame(height: height)
+        #endif
     }
 }
 
 extension DetailActionLabel where Icon == Image {
-    init(_ title: String, systemImage: String) {
-        self.init(title: title) { Image(systemName: systemImage) }
+    init(_ title: String, systemImage: String, selected: Bool = false, circleFrameId: String? = nil) {
+        self.init(title: title, selected: selected, circleFrameId: circleFrameId) {
+            Image(systemName: systemImage)
+        }
     }
 }
 
 extension View {
-    /// The glass capsule every detail action button wears, around a `DetailActionLabel`.
-    func plyDetailActionStyle(prominent: Bool = false) -> some View {
+    /// Action button style: `.plain` on iOS (where `DetailActionLabel` wears `GlassCircle`), glass capsule on tvOS.
+    @ViewBuilder func plyDetailActionStyle(prominent: Bool = false) -> some View {
+        #if os(iOS)
+        buttonStyle(.plain)
+        #else
         plyGlassButtonStyle(prominent: prominent)
             .buttonBorderShape(.capsule)
+        #endif
     }
 }
 
@@ -1454,20 +1523,33 @@ extension View {
 /// It wraps onto a second line when the buttons outgrow the width (a film with a trailer and a resume point
 /// has four), rather than running off the screen.
 struct DetailActionRow<Content: View>: View {
+    var primaryTitle: String? = nil
+    var onPrimary: (() -> Void)? = nil
     var extraBottomSpacing: CGFloat = PlyDesign.detailRowVerticalPadding
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         let spacing = PlyDesign.detailActionSpacing
+        #if os(iOS)
+        let row = WrappingFlowLayout(spacing: spacing, lineSpacing: spacing, centered: true) {
+            content()
+        }
+        #else
         let row = WrappingFlowLayout(spacing: spacing, lineSpacing: spacing) {
             content()
         }
-        Group {
-            #if os(iOS)
-            GlassEffectContainer(spacing: spacing) { row }
-            #else
-            row
-            #endif
+        #endif
+        VStack(alignment: .leading, spacing: PlyDesign.detailSectionSpacing) {
+            if let primaryTitle, let onPrimary {
+                DetailPrimaryPlayButton(title: primaryTitle, action: onPrimary)
+            }
+            Group {
+                #if os(iOS)
+                GlassEffectContainer(spacing: spacing) { row }
+                #else
+                row
+                #endif
+            }
         }
         .padding(.horizontal, PlyDesign.contentHorizontalPadding)
         .detailFrameReporter("actionRow")
@@ -1606,6 +1688,7 @@ struct DetailHeroStage<Eyebrow: View>: View {
     let facts: String
     var coordinateSpaceName: String = PlyDesign.detailCoordinateSpace
     var playAccessibilityLabel: String? = "Play"
+    var showsHeroPlay: Bool = true
     var onPlay: (() -> Void)? = nil
     @ViewBuilder let eyebrow: () -> Eyebrow
 
@@ -1635,7 +1718,7 @@ struct DetailHeroStage<Eyebrow: View>: View {
             .padding(.horizontal, PlyDesign.contentHorizontalPadding)
             .padding(.bottom, PlyDesign.detailHeroBottomPadding)
 
-            if let onPlay, let playAccessibilityLabel {
+            if showsHeroPlay, let onPlay, let playAccessibilityLabel {
                 HeroPlayButton(accessibilityLabel: playAccessibilityLabel) {
                     playImpactTrigger += 1
                     onPlay()
@@ -1659,6 +1742,7 @@ extension DetailHeroStage where Eyebrow == EmptyView {
         facts: String,
         coordinateSpaceName: String = PlyDesign.detailCoordinateSpace,
         playAccessibilityLabel: String? = "Play",
+        showsHeroPlay: Bool = true,
         onPlay: (() -> Void)? = nil
     ) {
         self.init(
@@ -1667,6 +1751,7 @@ extension DetailHeroStage where Eyebrow == EmptyView {
             facts: facts,
             coordinateSpaceName: coordinateSpaceName,
             playAccessibilityLabel: playAccessibilityLabel,
+            showsHeroPlay: showsHeroPlay,
             onPlay: onPlay,
             eyebrow: { EmptyView() }
         )
@@ -1692,9 +1777,13 @@ nonisolated enum PlyDesign {
     /// does — and both on the page's trailing content edge.
     static let recentSearchGlyphNudge: CGFloat = 1.5
     static let iconButtonGlyphSize: CGFloat = 17
+    /// Standard dark tint opacity shared by all `GlassCircle` controls.
+    static let glassCircleTintOpacity: Double = 0.18
     /// Gap between grouped glass circles (Search's scope buttons): tight enough that five 44pt circles fit
     /// beside the logo on a 375pt-wide iPhone.
     static let glassCircleGroupSpacing: CGFloat = 6
+    /// Gap between bottom utility circles on the TV remote (`1×`, Audio & Subtitles, Stop).
+    static let remoteUtilitySpacing: CGFloat = 20
     /// Unified size of all hero glass play buttons across Home, Film, Episode, and Series detail screens.
     static let heroPlaySize: CGFloat = 68
     static let heroPlayTouchSize: CGFloat = 76
@@ -1754,13 +1843,21 @@ nonisolated enum PlyDesign {
         let subheadline = UIFont.preferredFont(forTextStyle: .subheadline, compatibleWith: large)
         return (subheadline.pointSize * 4 / 3).rounded(.up)
     }()
+    static let detailPrimaryButtonHeight: CGFloat = 46
+    static let detailActionCircleColumnWidth: CGFloat = 74
+    static let detailActionCaptionSpacing: CGFloat = 6
+    static let detailActionCaptionHeight: CGFloat = {
+        let large = UITraitCollection(preferredContentSizeCategory: .large)
+        let caption = UIFont.preferredFont(forTextStyle: .caption2, compatibleWith: large)
+        return (caption.lineHeight.rounded(.up) * 2) + 2
+    }()
     /// Gap between the detail action buttons, across and between wrapped lines. Apple TV keeps the
     /// wider gap its focus growth needs.
     static let detailActionSpacing: CGFloat = {
         #if os(tvOS)
         12
         #else
-        6
+        12
         #endif
     }()
     static let deckMetadataSpacing: CGFloat = 12
@@ -1880,20 +1977,14 @@ extension View {
     /// shared across every sort, active filter, and reset control in library filter bars.
     @ViewBuilder func plyControlPill(highlighted: Bool = false, iconOnly: Bool = false) -> some View {
         if iconOnly {
-            self
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(highlighted ? .white : .primary)
-                .frame(width: PlyDesign.filterPillHeight, height: PlyDesign.filterPillHeight)
-                #if os(iOS)
-                .plyGlassCircle(tintOpacity: highlighted ? 0.25 : 0.14)
-                #else
-                .background(
-                    highlighted ? Color.plyAccent.opacity(0.32) : Color.white.opacity(0.12),
-                    in: Circle()
-                )
-                .overlay(Circle().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.75))
-                #endif
-                .contentShape(Circle())
+            GlassCircle(
+                size: PlyDesign.filterPillHeight,
+                tintOpacity: highlighted ? 0.25 : PlyDesign.glassCircleTintOpacity
+            ) {
+                self
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(highlighted ? .white : .primary)
+            }
         } else {
             self
                 .font(.footnote.weight(.medium))

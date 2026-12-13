@@ -143,23 +143,40 @@ nonisolated final class PlayerControlsTests: XCTestCase {
         let playback = playback("test-device-player-remote")
         let transport = PlayerTransport(playback: playback)
         defer { transport.detach() }
+        let remoteCircles = ["remoteCollapse", "remoteAirplay", "remoteSpeed", "remoteTracks", "remoteStop"]
         let (f, window) = try frames(
             of: PlayerRemoteView(transport: transport, onCollapse: {}, onStop: {}),
-            needs: ["remoteCollapse", "remoteRoute", "remotePoster", "remoteTitle", "remoteTimeline", "playPause",
-                    "remoteStop"]
+            needs: remoteCircles + ["remoteRoute", "remotePoster", "remoteTitle", "remoteTimeline", "playPause",
+                                    "remoteVolume"]
         )
         defer { window.isHidden = true }
-        // The chevron that hides the remote leads the top row, before where it plays.
-        let collapse = try XCTUnwrap(f["remoteCollapse"])
-        XCTAssertEqual(collapse.width, PlyDesign.iconButtonSize, accuracy: 0.5)
-        XCTAssertEqual(collapse.midY, f["remoteRoute"]!.midY, accuracy: 1)
-        XCTAssertLessThan(collapse.maxX, f["remoteRoute"]!.minX)
-        let order = ["remoteRoute", "remotePoster", "remoteTitle", "remoteTimeline", "playPause", "remoteStop"]
+        // Every circular button on the remote is an exact 44pt 1:1 circle from the shared GlassCircle primitive.
+        for id in remoteCircles {
+            let circle = try XCTUnwrap(f[id], id)
+            XCTAssertEqual(circle.width, PlyDesign.iconButtonSize, accuracy: 0.5, "\(id) width must be 44pt")
+            XCTAssertEqual(circle.height, PlyDesign.iconButtonSize, accuracy: 0.5, "\(id) height must be 44pt")
+            XCTAssertEqual(circle.width, circle.height, accuracy: 0.5, "\(id) must be an exact circle")
+        }
+        // The chevron that hides the remote leads the top row, before where it plays, with AirPlay trailing.
+        let collapse = f["remoteCollapse"]!, route = f["remoteRoute"]!, airplay = f["remoteAirplay"]!
+        XCTAssertEqual(collapse.midY, route.midY, accuracy: 1)
+        XCTAssertEqual(airplay.midY, route.midY, accuracy: 1)
+        XCTAssertLessThan(collapse.maxX, route.minX)
+        XCTAssertLessThan(route.maxX, airplay.minX)
+
+        let order = ["remoteRoute", "remotePoster", "remoteTitle", "remoteTimeline", "playPause", "remoteVolume",
+                     "remoteStop"]
         for (upper, lower) in zip(order, order.dropFirst()) {
             XCTAssertLessThanOrEqual(try XCTUnwrap(f[upper], upper).maxY, try XCTUnwrap(f[lower], lower).minY,
                                      "\(upper) above \(lower)")
         }
-        XCTAssertEqual(f["remoteStop"]!.width, PlyDesign.iconButtonSize, accuracy: 0.5)
+        XCTAssertEqual(f["remoteTimeline"]!.height, PlyDesign.iconButtonSize, accuracy: 0.5)
+        XCTAssertEqual(f["remoteVolume"]!.height, PlyDesign.iconButtonSize, accuracy: 0.5)
+        let speed = f["remoteSpeed"]!, tracks = f["remoteTracks"]!, stop = f["remoteStop"]!
+        XCTAssertEqual(speed.midY, stop.midY, accuracy: 0.5)
+        XCTAssertEqual(tracks.midY, stop.midY, accuracy: 0.5)
+        XCTAssertEqual(tracks.minX - speed.maxX, PlyDesign.remoteUtilitySpacing, accuracy: 0.5)
+        XCTAssertEqual(stop.minX - tracks.maxX, PlyDesign.remoteUtilitySpacing, accuracy: 0.5)
         XCTAssertEqual(f["playPause"]!.midX, window.bounds.midX, accuracy: 0.5)
     }
 

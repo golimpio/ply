@@ -454,14 +454,19 @@ started the test host suspended and never resumed it, so a run hung until it tim
   - centre: back 10 s, play/pause, forward 10 s;
   - bottom: the title (a film's name, or an episode's code and name) on the leading edge, then speed
     (0.5×–2×), audio and subtitles (one menu, two sections), and mute on the trailing edge; under them the
-    timeline, a glass capsule with the time played and the time left, scrubbed by dragging anywhere along it.
+    timeline, a glass capsule with the time played, a playhead thumb on the amber track, and the time left,
+    scrubbed by dragging anywhere along it.
   - gestures: a pinch fills the screen or fits the picture; a swipe down closes.
   The text subtitle is drawn under the controls and moves up while they show.
 - **The remote (iOS, `PlayerRemoteView`):** while the play is on a TV (`isExternalPlaybackActive`), the player's
-  picture gives way to a remote: a chevron that hides it, "Playing on" and the TV's name, the poster over its own
-  colours, the title and its facts line, the timeline, back/play/forward, then speed, audio and subtitles, the
-  TV's volume (`MPVolumeView`) and Stop. It reads a `RemoteTransport` (state, position, commands), which
-  `PlayerTransport` implements for AirPlay today, so a Chromecast session can drive the same screen later.
+  picture gives way to a remote: a chevron that hides it, "Playing on" and the TV's name centred between the
+  top-bar circles, the poster over its own colours, the title and its facts line, the timeline, back/play/forward,
+  the TV's volume (`PlayerVolumeBar`, speaker icons flanking a centred white `MPVolumeView` slider in a glass
+  capsule), and a bottom row of `44 pt` `GlassCircle` controls (speed, audio and subtitles, Stop). On iOS detail
+  screens (`ItemDetailView`, `ShowView`), the primary `"Watch"` / `"Resume"` pill sits above a centred row of the
+  same `44 pt` `GlassCircle` actions (`DetailActionLabel`). It reads a `RemoteTransport` (state, position,
+  commands), which `PlayerTransport` implements for AirPlay today, so a Chromecast session can drive the same
+  screen later.
 - **The mini-player (iOS, `MiniPlayer`, 2026-11-19):** the chevron hides the remote while the TV plays on. The
   player steps aside, as it does for Picture in Picture (its leaving the window is not a close), and the window
   keeps the play: `PlaybackPresentation.collapsed`, with `onScreen` false so the tabs take touches again, and

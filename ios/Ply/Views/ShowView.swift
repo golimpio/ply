@@ -116,6 +116,13 @@ struct ShowView: View {
             title: name,
             facts: facts,
             playAccessibilityLabel: nextEpisodeToPlay.map { $0.resumeSec > 0 ? "Resume" : "Play" },
+            showsHeroPlay: {
+                #if os(iOS)
+                false
+                #else
+                true
+                #endif
+            }(),
             onPlay: nextEpisodeToPlay.map { nextEp in
                 {
                     let start = nextEp.resumeSec > 0 ? nextEp.resumeSec : 0
@@ -127,7 +134,21 @@ struct ShowView: View {
 
     @ViewBuilder
     private var actionButtons: some View {
-        DetailActionRow {
+        DetailActionRow(
+            primaryTitle: {
+                #if os(iOS)
+                nextEpisodeToPlay.map { $0.resumeSec > 0 ? "Resume" : "Watch" }
+                #else
+                nil
+                #endif
+            }(),
+            onPrimary: nextEpisodeToPlay.map { nextEp in
+                {
+                    let start = nextEp.resumeSec > 0 ? nextEp.resumeSec : 0
+                    model.play(PlayRequest(itemId: nextEp.id, startSec: start), in: playbackScene)
+                }
+            }
+        ) {
             if let titleId = detail?.meta?.id {
                 TrailerButton(titleId: titleId)
             }
@@ -136,7 +157,8 @@ struct ShowView: View {
                 title: allShowWatched ? "Series watched" : "Mark series watched",
                 systemImage: allShowWatched ? "checkmark.circle.fill" : "checkmark.circle",
                 prominent: allShowWatched,
-                tint: allShowWatched ? .plyAccent : nil
+                tint: allShowWatched ? .plyAccent : nil,
+                circleFrameId: "showWatchedCircle"
             ) {
                 setShowWatched(!allShowWatched)
             }
