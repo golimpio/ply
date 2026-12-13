@@ -107,8 +107,8 @@
     right: max(var(--gutter-player), env(safe-area-inset-right));
     display: grid;
     place-items: center;
-    width: 2.75rem;
-    height: 2.75rem;
+    width: var(--target-min);
+    height: var(--target-min);
     padding: 0;
     color: var(--text);
     background: none;

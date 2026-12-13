@@ -38,7 +38,7 @@
     display: grid;
     justify-items: center;
     gap: var(--space-0150);
-    min-height: 44px;
+    min-height: var(--target-min);
     padding: var(--space-0300) 0;
     font: inherit;
     font-size: var(--fs-2xs);
