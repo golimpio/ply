@@ -45,7 +45,7 @@ type queueDeps struct {
 	subs    *subs.Generator
 	images  *metadata.ImageCache // may be nil
 	ratings *metadata.Ratings    // may be nil (M10)
-	roots   func() []string   // the library folders now
+	roots   func() []string      // the library folders now
 	log     *slog.Logger
 	events  *events.Hub // the live feed; nil: the queue's own
 }
