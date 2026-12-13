@@ -249,17 +249,7 @@ nonisolated final class SpatialCanvasTests: XCTestCase {
     #if os(iOS)
     @MainActor
     func testFilmEpisodeAndShowDetailHeroExtendToTopEdgeInsideNavigationController() async throws {
-        let serverInfo = try JSONDecoder().decode(
-            ServerInfo.self,
-            from: Data(#"{"id":"1","name":"Test","version":"1","authRequired":false,"api":1,"apiMin":1}"#.utf8)
-        )
-        let base = URL(string: "http://127.0.0.1:1")!
-        let device = DeviceContext(
-            id: "test-device-1",
-            registration: DeviceRegistration(name: "Test", kind: "ios", app: "ply", version: "1"),
-            nextAttempt: { 1 }
-        )
-        let connection = Connection(base: base, info: serverInfo, api: APIClient(base: base, token: nil, device: device))
+        let connection = try TestServer.connection("test-device-1")
         let model = AppModel()
         let playbackScene = PlaybackScene(presenter: PlayerPresenter())
 

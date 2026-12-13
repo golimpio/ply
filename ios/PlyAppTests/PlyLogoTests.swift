@@ -106,18 +106,11 @@ nonisolated final class PlyLogoTests: XCTestCase {
         let window = try TestHosting.host(host)
         defer { window.isHidden = true }
 
-        func findNavController(from vc: UIViewController) -> UINavigationController? {
-            if let nav = vc as? UINavigationController { return nav }
-            for child in vc.children {
-                if let nav = findNavController(from: child) { return nav }
-            }
-            return nil
-        }
-
         var trailingCount = 0
         var leadingCount = 0
         TestHosting.settle(window, timeout: 1, step: 0.05) {
-            guard let item = findNavController(from: host)?.topViewController?.navigationItem else { return false }
+            guard let nav = host.firstInTree(UINavigationController.self),
+                  let item = nav.topViewController?.navigationItem else { return false }
             trailingCount = (item.rightBarButtonItems?.count ?? 0) + item.trailingItemGroups.flatMap(\.barButtonItems).count
             leadingCount = (item.leftBarButtonItems?.count ?? 0) + item.leadingItemGroups.flatMap(\.barButtonItems).count
             return trailingCount > 0

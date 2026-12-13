@@ -147,3 +147,25 @@ nonisolated struct Raster {
         return count
     }
 }
+
+extension UIViewController {
+    /// This controller, or the first of its descendants (depth first, in `children` order) that is a `T`.
+    func firstInTree<T: UIViewController>(_ type: T.Type) -> T? {
+        if let match = self as? T { return match }
+        for child in children {
+            if let hit = child.firstInTree(type) { return hit }
+        }
+        return nil
+    }
+}
+
+extension UIView {
+    /// This view, or the first of its descendants (depth first, in `subviews` order) that is a `T`.
+    func firstInTree<T: UIView>(_ type: T.Type) -> T? {
+        if let match = self as? T { return match }
+        for sub in subviews {
+            if let hit = sub.firstInTree(type) { return hit }
+        }
+        return nil
+    }
+}

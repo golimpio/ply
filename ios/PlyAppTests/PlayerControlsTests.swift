@@ -11,13 +11,7 @@ import XCTest
 nonisolated final class PlayerControlsTests: XCTestCase {
     @MainActor
     private func playback(_ id: String) -> PlaybackController {
-        let base = URL(string: "http://127.0.0.1:1")!
-        let device = DeviceContext(
-            id: id,
-            registration: DeviceRegistration(name: "Test", kind: "ios", app: "ply", version: "1"),
-            nextAttempt: { 1 }
-        )
-        return PlaybackController(api: APIClient(base: base, token: nil, device: device),
+        return PlaybackController(api: TestServer.api(id),
                                   request: PlayRequest(itemId: 1, startSec: 0))
     }
 
@@ -239,17 +233,7 @@ nonisolated final class PlayerControlsTests: XCTestCase {
         let playback = playback("test-device-mini-layout")
         let transport = PlayerTransport(playback: playback)
         defer { transport.detach() }
-        let serverInfo = try JSONDecoder().decode(
-            ServerInfo.self,
-            from: Data(#"{"id":"1","name":"Test","version":"1","authRequired":false,"api":1,"apiMin":1}"#.utf8)
-        )
-        let base = URL(string: "http://127.0.0.1:1")!
-        let device = DeviceContext(
-            id: "test-device-mini-connection",
-            registration: DeviceRegistration(name: "Test", kind: "ios", app: "ply", version: "1"),
-            nextAttempt: { 1 }
-        )
-        let connection = Connection(base: base, info: serverInfo, api: APIClient(base: base, token: nil, device: device))
+        let connection = try TestServer.connection("test-device-mini-connection")
         let (f, window) = try frames(
             of: MiniPlayer(remote: transport, onExpand: {}).frame(height: 56).environment(connection),
             needs: ["miniPoster", "miniTitle", "miniPlayPause"]

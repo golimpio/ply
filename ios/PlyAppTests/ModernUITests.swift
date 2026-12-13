@@ -155,17 +155,7 @@ nonisolated final class ModernUITests: XCTestCase {
     #if os(iOS)
     @MainActor
     func testMainTabsHostsNativeUITabBarControllerInDarkMode() async throws {
-        let serverInfo = try JSONDecoder().decode(
-            ServerInfo.self,
-            from: Data(#"{"id":"1","name":"Test","version":"1","authRequired":false,"api":1,"apiMin":1}"#.utf8)
-        )
-        let base = URL(string: "http://127.0.0.1:1")!
-        let device = DeviceContext(
-            id: "test-device-2",
-            registration: DeviceRegistration(name: "Test", kind: "ios", app: "ply", version: "1"),
-            nextAttempt: { 1 }
-        )
-        let connection = Connection(base: base, info: serverInfo, api: APIClient(base: base, token: nil, device: device))
+        let connection = try TestServer.connection("test-device-2")
         let model = AppModel()
         let playbackScene = PlaybackScene(presenter: PlayerPresenter())
 
@@ -192,17 +182,9 @@ nonisolated final class ModernUITests: XCTestCase {
         )
         TestHosting.show(host, in: window)
 
-        func findTabBarController(from vc: UIViewController) -> UITabBarController? {
-            if let tab = vc as? UITabBarController { return tab }
-            for child in vc.children {
-                if let tab = findTabBarController(from: child) { return tab }
-            }
-            return nil
-        }
-
         var tabBarController: UITabBarController?
         try await TestHosting.poll(window, attempts: 100, every: .milliseconds(20)) {
-            guard let found = findTabBarController(from: host),
+            guard let found = host.firstInTree(UITabBarController.self),
                   !found.tabs.isEmpty || !(found.viewControllers ?? []).isEmpty else { return false }
             tabBarController = found
             return true
@@ -282,7 +264,7 @@ nonisolated final class ModernUITests: XCTestCase {
             defaults.set(true, forKey: PlyPreferences.showTabLabelsKey)
             var showedTabVC: UITabBarController?
             try await TestHosting.poll(window, attempts: 50, every: .milliseconds(20)) {
-                guard let refreshedTabVC = findTabBarController(from: host),
+                guard let refreshedTabVC = host.firstInTree(UITabBarController.self),
                       refreshedTabVC.tabs.count == 5,
                       refreshedTabVC.tabs.allSatisfy({ !$0.title.isEmpty }) else { return false }
                 showedTabVC = refreshedTabVC
@@ -294,7 +276,7 @@ nonisolated final class ModernUITests: XCTestCase {
             defaults.set(false, forKey: PlyPreferences.showTabLabelsKey)
             var hidTabVC: UITabBarController?
             try await TestHosting.poll(window, attempts: 50, every: .milliseconds(20)) {
-                guard let refreshedTabVC = findTabBarController(from: host),
+                guard let refreshedTabVC = host.firstInTree(UITabBarController.self),
                       refreshedTabVC.tabs.count == 5,
                       refreshedTabVC.tabs.allSatisfy({ $0.title.isEmpty }) else { return false }
                 hidTabVC = refreshedTabVC
@@ -310,30 +292,12 @@ nonisolated final class ModernUITests: XCTestCase {
 
     @MainActor
     func testMoviesAndShowsDoNotAttachSearchControllerOnIOS() async throws {
-        let serverInfo = try JSONDecoder().decode(
-            ServerInfo.self,
-            from: Data(#"{"id":"1","name":"Test","version":"1","authRequired":false,"api":1,"apiMin":1}"#.utf8)
-        )
-        let base = URL(string: "http://127.0.0.1:1")!
-        let device = DeviceContext(
-            id: "test-device-no-search",
-            registration: DeviceRegistration(name: "Test", kind: "ios", app: "ply", version: "1"),
-            nextAttempt: { 1 }
-        )
-        let connection = Connection(base: base, info: serverInfo, api: APIClient(base: base, token: nil, device: device))
+        let connection = try TestServer.connection("test-device-no-search")
         let model = AppModel()
         let playbackScene = PlaybackScene(presenter: PlayerPresenter())
 
         let window = try TestHosting.window()
         defer { window.isHidden = true }
-
-        func findNavController(from vc: UIViewController) -> UINavigationController? {
-            if let nav = vc as? UINavigationController { return nav }
-            for child in vc.children {
-                if let nav = findNavController(from: child) { return nav }
-            }
-            return nil
-        }
 
         for (label, view) in [("Films", AnyView(MoviesView())), ("Series", AnyView(ShowsView()))] {
             let host = UIHostingController(
@@ -347,7 +311,7 @@ nonisolated final class ModernUITests: XCTestCase {
             var nav: UINavigationController?
             var trailingCount = 0
             try await TestHosting.poll(window, attempts: 50, every: .milliseconds(20)) {
-                guard let found = findNavController(from: host),
+                guard let found = host.firstInTree(UINavigationController.self),
                       let item = found.topViewController?.navigationItem else { return false }
                 nav = found
                 trailingCount = (item.rightBarButtonItems?.count ?? 0) + item.trailingItemGroups.flatMap(\.barButtonItems).count
@@ -386,21 +350,14 @@ nonisolated final class ModernUITests: XCTestCase {
                 }
             }
         }
-        func findScroll(in view: UIView) -> UIScrollView? {
-            if let s = view as? UIScrollView { return s }
-            for sub in view.subviews {
-                if let hit = findScroll(in: sub) { return hit }
-            }
-            return nil
-        }
         let probeHost = UIHostingController(rootView: ScrolledToolbarProbe().preferredColorScheme(.dark))
         TestHosting.show(probeHost, in: window)
         var probeNav: UINavigationController?
         var probeScroll: UIScrollView?
         try await TestHosting.poll(window, attempts: 50, every: .milliseconds(20)) {
-            guard let nav = findNavController(from: probeHost),
+            guard let nav = probeHost.firstInTree(UINavigationController.self),
                   (nav.topViewController?.navigationItem.trailingItemGroups.flatMap(\.barButtonItems).count ?? 0) >= 2,
-                  let s = findScroll(in: nav.view) else { return false }
+                  let s = nav.view.firstInTree(UIScrollView.self) else { return false }
             probeNav = nav
             probeScroll = s
             return true
@@ -486,17 +443,7 @@ nonisolated final class ModernUITests: XCTestCase {
 
     @MainActor
     func testPersistedNonDefaultSortActivatesFilterIconTintInMoviesAndShows() async throws {
-        let serverInfo = try JSONDecoder().decode(
-            ServerInfo.self,
-            from: Data(#"{"id":"1","name":"Test","version":"1","authRequired":false,"api":1,"apiMin":1}"#.utf8)
-        )
-        let base = URL(string: "http://127.0.0.1:1")!
-        let device = DeviceContext(
-            id: "test-device-filter-tint",
-            registration: DeviceRegistration(name: "Test", kind: "ios", app: "ply", version: "1"),
-            nextAttempt: { 1 }
-        )
-        let connection = Connection(base: base, info: serverInfo, api: APIClient(base: base, token: nil, device: device))
+        let connection = try TestServer.connection("test-device-filter-tint")
         let model = AppModel()
         let playbackScene = PlaybackScene(presenter: PlayerPresenter())
 
@@ -528,14 +475,9 @@ nonisolated final class ModernUITests: XCTestCase {
             )
             TestHosting.show(host, in: window)
 
-            func findNav(_ vc: UIViewController) -> UINavigationController? {
-                if let nav = vc as? UINavigationController { return nav }
-                return vc.children.lazy.compactMap(findNav).first
-            }
-
             var resolvedNav: UINavigationController?
             try await TestHosting.poll(window, attempts: 50, every: .milliseconds(20)) {
-                guard let nav = findNav(host),
+                guard let nav = host.firstInTree(UINavigationController.self),
                       let item = nav.topViewController?.navigationItem else { return false }
                 let count = (item.rightBarButtonItems?.count ?? 0) + item.trailingItemGroups.flatMap(\.barButtonItems).count
                 guard count >= 1 else { return false }
@@ -581,21 +523,7 @@ nonisolated final class ModernUITests: XCTestCase {
         defer { StubDetailAPIURLProtocol.routes = [:] }
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [StubDetailAPIURLProtocol.self]
-        let serverInfo = try JSONDecoder().decode(
-            ServerInfo.self,
-            from: Data(#"{"id":"1","name":"Test","version":"1","authRequired":false,"api":1,"apiMin":1}"#.utf8)
-        )
-        let base = URL(string: "http://127.0.0.1:1")!
-        let device = DeviceContext(
-            id: "test-device-hero-push",
-            registration: DeviceRegistration(name: "Test", kind: "ios", app: "ply", version: "1"),
-            nextAttempt: { 1 }
-        )
-        let connection = Connection(
-            base: base,
-            info: serverInfo,
-            api: APIClient(base: base, token: nil, device: device, session: URLSession(configuration: config))
-        )
+        let connection = try TestServer.connection("test-device-hero-push", session: URLSession(configuration: config))
 
         /// Home's stack as the poster leaves it: its root, with the poster's route pushed on top.
         struct HomeStackProbe: View {
@@ -627,16 +555,9 @@ nonisolated final class ModernUITests: XCTestCase {
         )
         TestHosting.show(host, in: window)
 
-        func findNav(_ vc: UIViewController) -> UINavigationController? {
-            if let nav = vc as? UINavigationController { return nav }
-            for child in vc.children {
-                if let hit = findNav(child) { return hit }
-            }
-            return nil
-        }
         var pushed: UINavigationController?
         try await TestHosting.poll(window, attempts: 150, every: .milliseconds(20)) {
-            guard let nav = findNav(host),
+            guard let nav = host.firstInTree(UINavigationController.self),
                   nav.viewControllers.count == 2,
                   frames["heroFacts"] != nil else { return false }
             pushed = nav
@@ -653,17 +574,7 @@ nonisolated final class ModernUITests: XCTestCase {
         XCTAssertEqual(PlyDesign.deckSectionGap, 34)
         XCTAssertEqual(PlyDesign.deckCardsVerticalPadding, 16)
 
-        let serverInfo = try JSONDecoder().decode(
-            ServerInfo.self,
-            from: Data(#"{"id":"1","name":"Test","version":"1","authRequired":false,"api":1,"apiMin":1}"#.utf8)
-        )
-        let base = URL(string: "http://127.0.0.1:1")!
-        let device = DeviceContext(
-            id: "test-device-deck-layout",
-            registration: DeviceRegistration(name: "Test", kind: "ios", app: "ply", version: "1"),
-            nextAttempt: { 1 }
-        )
-        let connection = Connection(base: base, info: serverInfo, api: APIClient(base: base, token: nil, device: device))
+        let connection = try TestServer.connection("test-device-deck-layout")
         let model = AppModel()
         let playbackScene = PlaybackScene(presenter: PlayerPresenter())
 
@@ -758,38 +669,12 @@ nonisolated final class ModernUITests: XCTestCase {
 
     @MainActor
     func testCollectionsScrollsTitleAndDisablesTopEdgeBlurAcrossViews() async throws {
-        let serverInfo = try JSONDecoder().decode(
-            ServerInfo.self,
-            from: Data(#"{"id":"1","name":"Test","version":"1","authRequired":false,"api":1,"apiMin":1}"#.utf8)
-        )
-        let base = URL(string: "http://127.0.0.1:1")!
-        let device = DeviceContext(
-            id: "test-device-collections-blur",
-            registration: DeviceRegistration(name: "Test", kind: "ios", app: "ply", version: "1"),
-            nextAttempt: { 1 }
-        )
-        let connection = Connection(base: base, info: serverInfo, api: APIClient(base: base, token: nil, device: device))
+        let connection = try TestServer.connection("test-device-collections-blur")
         let model = AppModel()
         let playbackScene = PlaybackScene(presenter: PlayerPresenter())
 
         let window = try TestHosting.window()
         defer { window.isHidden = true }
-
-        func find<T: UIView>(_ type: T.Type, in view: UIView) -> T? {
-            if let match = view as? T { return match }
-            for sub in view.subviews {
-                if let hit = find(type, in: sub) { return hit }
-            }
-            return nil
-        }
-
-        func findNav(from vc: UIViewController) -> UINavigationController? {
-            if let nav = vc as? UINavigationController { return nav }
-            for child in vc.children {
-                if let hit = findNav(from: child) { return hit }
-            }
-            return nil
-        }
 
         // 1. Both Films and Series Collections push AllCollectionsView with centered Collections on the Back row and disabled top blur.
         for kind in [CollectionKindFilter.films, .series] {
@@ -808,9 +693,9 @@ nonisolated final class ModernUITests: XCTestCase {
             var collectionsNav: UINavigationController?
             var collectionsScroll: UIScrollView?
             try await TestHosting.poll(window, attempts: 60, every: .milliseconds(20)) {
-                guard let nav = findNav(from: pathHost),
+                guard let nav = pathHost.firstInTree(UINavigationController.self),
                       nav.viewControllers.count >= 2,
-                      let scroll = nav.topViewController.flatMap({ find(UIScrollView.self, in: $0.view) }) else { return false }
+                      let scroll = nav.topViewController.flatMap({ $0.view.firstInTree(UIScrollView.self) }) else { return false }
                 collectionsNav = nav
                 collectionsScroll = scroll
                 return true
@@ -854,9 +739,9 @@ nonisolated final class ModernUITests: XCTestCase {
         var probeNav: UINavigationController?
         var probeScroll: UIScrollView?
         try await TestHosting.poll(window, attempts: 60, every: .milliseconds(20)) {
-            guard let nav = findNav(from: titleProbeHost),
+            guard let nav = titleProbeHost.firstInTree(UINavigationController.self),
                   nav.viewControllers.count >= 2,
-                  let s = nav.topViewController.flatMap({ find(UIScrollView.self, in: $0.view) }) else { return false }
+                  let s = nav.topViewController.flatMap({ $0.view.firstInTree(UIScrollView.self) }) else { return false }
             probeNav = nav
             probeScroll = s
             return true
@@ -892,7 +777,7 @@ nonisolated final class ModernUITests: XCTestCase {
 
             var foundScroll: UIScrollView?
             try await TestHosting.poll(window, attempts: 50, every: .milliseconds(20)) {
-                guard let scroll = find(UIScrollView.self, in: host.view),
+                guard let scroll = host.view.firstInTree(UIScrollView.self),
                       scroll.topEdgeEffect.isHidden else { return false }
                 foundScroll = scroll
                 return true
@@ -904,17 +789,7 @@ nonisolated final class ModernUITests: XCTestCase {
 
     @MainActor
     func testMainTabsSearchTabFocusesSubmitsAndReturnsToThePreviousTab() async throws {
-        let serverInfo = try JSONDecoder().decode(
-            ServerInfo.self,
-            from: Data(#"{"id":"1","name":"Test","version":"1","authRequired":false,"api":1,"apiMin":1}"#.utf8)
-        )
-        let base = URL(string: "http://127.0.0.1:1")!
-        let device = DeviceContext(
-            id: "test-device-search-overlay",
-            registration: DeviceRegistration(name: "Test", kind: "ios", app: "ply", version: "1"),
-            nextAttempt: { 1 }
-        )
-        let connection = Connection(base: base, info: serverInfo, api: APIClient(base: base, token: nil, device: device))
+        let connection = try TestServer.connection("test-device-search-overlay")
         let model = AppModel()
         let playbackScene = PlaybackScene(presenter: PlayerPresenter())
 
@@ -932,14 +807,6 @@ nonisolated final class ModernUITests: XCTestCase {
         )
         TestHosting.show(host, in: window)
 
-        func findTabBarController(from vc: UIViewController) -> UITabBarController? {
-            if let tab = vc as? UITabBarController { return tab }
-            for child in vc.children {
-                if let tab = findTabBarController(from: child) { return tab }
-            }
-            return nil
-        }
-
         func collectTextAndLabels(in view: UIView) -> [String] {
             var values: [String] = []
             if let label = view as? UILabel, let text = label.text, !text.isEmpty { values.append(text) }
@@ -956,7 +823,7 @@ nonisolated final class ModernUITests: XCTestCase {
 
         var tabBarController: UITabBarController?
         try await TestHosting.poll(window, attempts: 80, every: .milliseconds(20)) {
-            guard let found = findTabBarController(from: host), found.tabs.count == 5 else { return false }
+            guard let found = host.firstInTree(UITabBarController.self), found.tabs.count == 5 else { return false }
             tabBarController = found
             return true
         }
@@ -1123,30 +990,12 @@ nonisolated final class ModernUITests: XCTestCase {
     func testBottomScrollClearanceAddsGenerousRoomAboveTabBarInSettingsAndScrollViews() async throws {
         XCTAssertGreaterThanOrEqual(PlyDesign.standardBottomClearance, 56)
 
-        let serverInfo = try JSONDecoder().decode(
-            ServerInfo.self,
-            from: Data(#"{"id":"1","name":"Test","version":"1","authRequired":false,"api":1,"apiMin":1}"#.utf8)
-        )
-        let base = URL(string: "http://127.0.0.1:1")!
-        let device = DeviceContext(
-            id: "test-device-bottom-clearance",
-            registration: DeviceRegistration(name: "Test", kind: "ios", app: "ply", version: "1"),
-            nextAttempt: { 1 }
-        )
-        let connection = Connection(base: base, info: serverInfo, api: APIClient(base: base, token: nil, device: device))
+        let connection = try TestServer.connection("test-device-bottom-clearance")
         let model = AppModel()
         let playbackScene = PlaybackScene(presenter: PlayerPresenter())
 
         let window = try TestHosting.window()
         defer { window.isHidden = true }
-
-        func findScroll(in view: UIView) -> UIScrollView? {
-            if let s = view as? UIScrollView { return s }
-            for sub in view.subviews {
-                if let hit = findScroll(in: sub) { return hit }
-            }
-            return nil
-        }
 
         func bottomContentInset(for root: AnyView) async throws -> (adjusted: CGFloat, safe: CGFloat, contentHeight: CGFloat, tabBarMinY: CGFloat?) {
             let host = UIHostingController(
@@ -1160,19 +1009,15 @@ nonisolated final class ModernUITests: XCTestCase {
 
             var foundScroll: UIScrollView?
             try await TestHosting.poll(window, attempts: 50, every: .milliseconds(20)) {
-                guard let s = findScroll(in: host.view), s.adjustedContentInset.bottom > 0 else { return false }
+                guard let s = host.view.firstInTree(UIScrollView.self), s.adjustedContentInset.bottom > 0 else { return false }
                 foundScroll = s
                 return true
             }
             let scroll = try XCTUnwrap(foundScroll, "Expected UIScrollView")
             try await Task.sleep(for: .milliseconds(50))
             window.layoutIfNeeded()
-            func findTabBar(in vc: UIViewController) -> UITabBar? {
-                if let tb = vc as? UITabBarController { return tb.tabBar }
-                for c in vc.children { if let hit = findTabBar(in: c) { return hit } }
-                return nil
-            }
-            let tabMinY = findTabBar(in: host)?.convert(findTabBar(in: host)?.bounds ?? .zero, to: window).minY
+            let tabBar = host.firstInTree(UITabBarController.self)?.tabBar
+            let tabMinY = tabBar?.convert(tabBar?.bounds ?? .zero, to: window).minY
             return (scroll.adjustedContentInset.bottom, scroll.safeAreaInsets.bottom, scroll.contentSize.height, tabMinY)
         }
 
@@ -1350,33 +1195,12 @@ nonisolated final class ModernUITests: XCTestCase {
         }
 
         // 2. PersonView omits the duplicate static navigation bar title while keeping Back pinned and top blur disabled.
-        let serverInfo = try JSONDecoder().decode(
-            ServerInfo.self,
-            from: Data(#"{"id":"1","name":"Test","version":"1","authRequired":false,"api":1,"apiMin":1}"#.utf8)
-        )
-        let base = URL(string: "http://127.0.0.1:1")!
-        let device = DeviceContext(
-            id: "test-device-person-circle",
-            registration: DeviceRegistration(name: "Test", kind: "ios", app: "ply", version: "1"),
-            nextAttempt: { 1 }
-        )
-        let connection = Connection(base: base, info: serverInfo, api: APIClient(base: base, token: nil, device: device))
+        let connection = try TestServer.connection("test-device-person-circle")
         let model = AppModel()
         let playbackScene = PlaybackScene(presenter: PlayerPresenter())
 
         let window = try TestHosting.window()
         defer { window.isHidden = true }
-
-        func findNav(from vc: UIViewController) -> UINavigationController? {
-            if let nav = vc as? UINavigationController { return nav }
-            for c in vc.children { if let hit = findNav(from: c) { return hit } }
-            return nil
-        }
-        func findScroll(in view: UIView) -> UIScrollView? {
-            if let s = view as? UIScrollView { return s }
-            for sub in view.subviews { if let hit = findScroll(in: sub) { return hit } }
-            return nil
-        }
 
         let personHost = UIHostingController(
             rootView: NavigationStack(path: .constant([Route.person(123)])) {
@@ -1392,9 +1216,9 @@ nonisolated final class ModernUITests: XCTestCase {
         var personNav: UINavigationController?
         var personScroll: UIScrollView?
         try await TestHosting.poll(window, attempts: 60, every: .milliseconds(20)) {
-            guard let nav = findNav(from: personHost),
+            guard let nav = personHost.firstInTree(UINavigationController.self),
                   nav.viewControllers.count >= 2,
-                  let s = nav.topViewController.flatMap({ findScroll(in: $0.view) }) else { return false }
+                  let s = nav.topViewController.flatMap({ $0.view.firstInTree(UIScrollView.self) }) else { return false }
             personNav = nav
             personScroll = s
             return true
@@ -1421,7 +1245,7 @@ nonisolated final class ModernUITests: XCTestCase {
 
         var sheetNav: UINavigationController?
         try await TestHosting.poll(window, attempts: 50, every: .milliseconds(20)) {
-            guard let nav = findNav(from: previewHost) else { return false }
+            guard let nav = previewHost.firstInTree(UINavigationController.self) else { return false }
             let count = (nav.topViewController?.navigationItem.rightBarButtonItems?.count ?? 0)
                 + (nav.topViewController?.navigationItem.trailingItemGroups.flatMap(\.barButtonItems).count ?? 0)
             guard count >= 1 else { return false }
@@ -1474,21 +1298,7 @@ nonisolated final class ModernUITests: XCTestCase {
         defer { StubDetailAPIURLProtocol.routes = [:] }
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [StubDetailAPIURLProtocol.self]
-        let serverInfo = try JSONDecoder().decode(
-            ServerInfo.self,
-            from: Data(#"{"id":"1","name":"Test","version":"1","authRequired":false,"api":1,"apiMin":1}"#.utf8)
-        )
-        let base = URL(string: "http://127.0.0.1:1")!
-        let device = DeviceContext(
-            id: "test-device-resume-buttons",
-            registration: DeviceRegistration(name: "Test", kind: "ios", app: "ply", version: "1"),
-            nextAttempt: { 1 }
-        )
-        let connection = Connection(
-            base: base,
-            info: serverInfo,
-            api: APIClient(base: base, token: nil, device: device, session: URLSession(configuration: config))
-        )
+        let connection = try TestServer.connection("test-device-resume-buttons", session: URLSession(configuration: config))
         let item = try JSONDecoder().decode(Item.self, from: itemJSON)
         XCTAssertEqual(item.resumeSec, 600, "Precondition: the film is in progress")
 
@@ -1582,18 +1392,7 @@ nonisolated final class ModernUITests: XCTestCase {
         config.protocolClasses = [StubDetailAPIURLProtocol.self]
         let session = URLSession(configuration: config)
 
-        let serverInfo = try JSONDecoder().decode(
-            ServerInfo.self,
-            from: Data(#"{"id":"1","name":"Test","version":"1","authRequired":false,"api":1,"apiMin":1}"#.utf8)
-        )
-        let base = URL(string: "http://127.0.0.1:1")!
-        let device = DeviceContext(
-            id: "test-device-detail-gaps",
-            registration: DeviceRegistration(name: "Test", kind: "ios", app: "ply", version: "1"),
-            nextAttempt: { 1 }
-        )
-        let api = APIClient(base: base, token: nil, device: device, session: session)
-        let connection = Connection(base: base, info: serverInfo, api: api)
+        let connection = try TestServer.connection("test-device-detail-gaps", session: session)
         let model = AppModel()
         let playbackScene = PlaybackScene(presenter: PlayerPresenter())
 
@@ -1659,17 +1458,7 @@ nonisolated final class ModernUITests: XCTestCase {
 
     @MainActor
     func testSearchResultTitlesAlignToPosterRadius() async throws {
-        let serverInfo = try JSONDecoder().decode(
-            ServerInfo.self,
-            from: Data(#"{"id":"1","name":"Test","version":"1","authRequired":false,"api":1,"apiMin":1}"#.utf8)
-        )
-        let base = URL(string: "http://127.0.0.1:1")!
-        let device = DeviceContext(
-            id: "test-device-search-header",
-            registration: DeviceRegistration(name: "Test", kind: "ios", app: "ply", version: "1"),
-            nextAttempt: { 1 }
-        )
-        let connection = Connection(base: base, info: serverInfo, api: APIClient(base: base, token: nil, device: device))
+        let connection = try TestServer.connection("test-device-search-header")
         let model = AppModel()
         let playbackScene = PlaybackScene(presenter: PlayerPresenter())
 

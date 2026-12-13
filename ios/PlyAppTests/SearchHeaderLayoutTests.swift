@@ -49,21 +49,8 @@ nonisolated final class SearchHeaderLayoutTests: XCTestCase {
 
     @MainActor
     private func searchEnvironment() throws -> (Connection, AppModel, PlaybackScene) {
-        let info = try JSONDecoder().decode(
-            ServerInfo.self,
-            from: Data(#"{"id":"1","name":"Test","version":"1","authRequired":false,"api":1,"apiMin":1}"#.utf8)
-        )
-        let base = URL(string: "http://127.0.0.1:1")!
-        let device = DeviceContext(
-            id: "test-device-search-header",
-            registration: DeviceRegistration(name: "Test", kind: "ios", app: "ply", version: "1"),
-            nextAttempt: { 1 }
-        )
-        return (
-            Connection(base: base, info: info, api: APIClient(base: base, token: nil, device: device)),
-            AppModel(),
-            PlaybackScene(presenter: PlayerPresenter())
-        )
+        let connection = try TestServer.connection("test-device-search-header")
+        return (connection, AppModel(), PlaybackScene(presenter: PlayerPresenter()))
     }
 
     /// The Search tab with the given recent searches already recorded, as it looks with a server.
@@ -185,7 +172,7 @@ nonisolated final class SearchHeaderLayoutTests: XCTestCase {
     /// header gap above its rows, so titles never crowd the results around them.
     @MainActor
     func testSearchResultGroupsUseTheShelfRhythm() async throws {
-        let (environment, model, playback) = try searchEnvironment()
+        let (_, model, playback) = try searchEnvironment()
         EmptyListURLProtocol.routes = [
             "/api/items": Data(#"[{"id":1,"kind":"movie","title":"Dune","year":2021,"durationSec":9300},{"id":2,"kind":"movie","title":"Dune: Part Two","year":2024,"durationSec":9960}]"#.utf8),
             "/api/shows": Data(#"[{"show":"Dune: Prophecy","episodeCount":6}]"#.utf8)
@@ -194,20 +181,7 @@ nonisolated final class SearchHeaderLayoutTests: XCTestCase {
         // The stub answers this connection's own session only, not every request in the test process.
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [EmptyListURLProtocol.self]
-        let connection = Connection(
-            base: environment.base,
-            info: environment.info,
-            api: APIClient(
-                base: environment.base,
-                token: nil,
-                device: DeviceContext(
-                    id: "test-device-search-rhythm",
-                    registration: DeviceRegistration(name: "Test", kind: "ios", app: "ply", version: "1"),
-                    nextAttempt: { 1 }
-                ),
-                session: URLSession(configuration: config)
-            )
-        )
+        let connection = try TestServer.connection("test-device-search-rhythm", session: URLSession(configuration: config))
         await connection.library.reload()
         XCTAssertFalse(connection.library.movies.isEmpty, "Precondition: the library has films to find")
 
