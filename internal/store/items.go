@@ -16,11 +16,14 @@ const (
 	KindEpisode = "episode"
 	// KindTrailer is a film's or a show's trailer (docs/M13-TRAILERS.md): played, never listed.
 	KindTrailer = "trailer"
+	// KindExtra is a film's or a show's extra (docs/M14-EXTRAS.md): played, never listed.
+	KindExtra = "extra"
 )
 
 // Item is one library file. For episodes Title is the episode title (possibly
-// empty); for movies Show, Season and Episode are zero. A trailer's Title and Year
-// are its film's as its name says, its Show its show's, and OwnerDir their folder.
+// empty); for movies Show, Season and Episode are zero. A trailer's or an extra's Title
+// and Year are its film's as its name says, its Show its show's, and OwnerDir their
+// folder. An extra also carries the type and the name its clients show.
 type Item struct {
 	ID          int64
 	Kind        string
@@ -51,8 +54,13 @@ type Item struct {
 	// Fingerprint is computed by the scanner and written by UpsertItem.
 	Fingerprint string
 
-	// OwnerDir is a trailer's: the folder of the film or show it belongs to ("" = nobody's).
+	// OwnerDir is a trailer's or an extra's: the folder of the film or show it belongs to ("" = nobody's).
 	OwnerDir string
+
+	// An extra's type (one of ExtraTypes) and the name its clients show. Empty for the
+	// other kinds.
+	ExtraType string
+	ExtraName string
 }
 
 // Entry is an item with its streams. GetEntry also fills External (sidecar
@@ -100,7 +108,7 @@ type Show struct {
 
 const itemCols = `id, kind, title, year, show, season, episode, path, root, size, mtime,
 	container, duration_sec, bitrate, added_at, updated_at, title_id, match_state, needs_review,
-	local_poster, local_backdrop, local_thumb, fingerprint, owner_dir`
+	local_poster, local_backdrop, local_thumb, fingerprint, owner_dir, extra_type, extra_name`
 
 const streamCols = `idx, type, codec, codec_tag, profile, width, height, pix_fmt, color_transfer,
 	channels, language, title, is_default, forced, dovi`
@@ -115,7 +123,8 @@ func scanItem(sc scanner) (Item, error) {
 	err := sc.Scan(&it.ID, &it.Kind, &it.Title, &it.Year, &it.Show, &it.Season, &it.Episode,
 		&it.Path, &it.Root, &it.Size, &it.MTime, &it.Container, &it.DurationSec, &it.Bitrate,
 		&it.AddedAt, &it.UpdatedAt, &titleID, &it.MatchState, &it.NeedsReview,
-		&it.LocalPoster, &it.LocalBackdrop, &it.LocalThumb, &it.Fingerprint, &it.OwnerDir)
+		&it.LocalPoster, &it.LocalBackdrop, &it.LocalThumb, &it.Fingerprint, &it.OwnerDir,
+		&it.ExtraType, &it.ExtraName)
 	it.TitleID = titleID.Int64
 	return it, err
 }
@@ -152,10 +161,12 @@ func upsertItemTx(ctx context.Context, tx *sql.Tx, it *Item, streams []probe.Str
 	var id int64
 	err := tx.QueryRowContext(ctx, `
 		INSERT INTO items (kind, title, year, show, season, episode, path, root, size, mtime,
-			container, duration_sec, bitrate, added_at, updated_at, fingerprint, needs_review, owner_dir)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			container, duration_sec, bitrate, added_at, updated_at, fingerprint, needs_review, owner_dir,
+			extra_type, extra_name)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (path) DO UPDATE SET
-			-- What the path says (kind, title, year, show, season, episode) is not here
+			-- What the path says (kind, title, year, show, season, episode, owner_dir,
+			-- extra_type, extra_name) is not here
 			-- either: the path of a row that exists has not changed, and what it says is
 			-- read again by SetParsed when its folder's type changes (and by MoveItem when
 			-- the file moves). A file re-encoded in place stays the item it was, whatever
@@ -170,7 +181,8 @@ func upsertItemTx(ctx context.Context, tx *sql.Tx, it *Item, streams []probe.Str
 			fingerprint = excluded.fingerprint
 		RETURNING id`,
 		it.Kind, it.Title, it.Year, it.Show, it.Season, it.Episode, it.Path, it.Root, it.Size, it.MTime,
-		it.Container, it.DurationSec, it.Bitrate, now, now, it.Fingerprint, it.NeedsReview, it.OwnerDir).Scan(&id)
+		it.Container, it.DurationSec, it.Bitrate, now, now, it.Fingerprint, it.NeedsReview, it.OwnerDir,
+		it.ExtraType, it.ExtraName).Scan(&id)
 	if err != nil {
 		return 0, err
 	}
@@ -267,7 +279,7 @@ func listItems(ctx context.Context, q queryer, f ListFilter) ([]Entry, error) {
 		where = append(where, "i.kind = ?")
 		args = append(args, f.Kind)
 	} else {
-		where = append(where, "i.kind <> '"+KindTrailer+"'")
+		where = append(where, listedSQL("i.kind"))
 	}
 	if f.Show != "" {
 		where = append(where, "i.show = ? COLLATE NOCASE")
@@ -510,9 +522,10 @@ func (s *Store) SetItemRoot(ctx context.Context, id int64, root string) error {
 	return err
 }
 
-// CountItems returns the number of films and episodes in the library (trailers are not counted).
+// CountItems returns the number of films and episodes in the library (trailers and extras
+// are not counted).
 func (s *Store) CountItems(ctx context.Context) (int, error) {
 	var n int
-	err := s.ro.QueryRowContext(ctx, `SELECT COUNT(*) FROM items WHERE kind <> ?`, KindTrailer).Scan(&n)
+	err := s.ro.QueryRowContext(ctx, `SELECT COUNT(*) FROM items WHERE `+listedSQL("kind")).Scan(&n)
 	return n, err
 }

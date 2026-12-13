@@ -48,6 +48,59 @@ func TestMigration019KeepsItemsAndAllowsTrailer(t *testing.T) {
 	}
 }
 
+// Version 22 on a database of version 21: items keep their rows, ids and what refers to
+// them, the extra kind is allowed with its two columns, and the five indexes are back.
+func TestMigration022KeepsItemsAndAllowsExtra(t *testing.T) {
+	old, path := openAtVersion(t, 21)
+	for _, q := range []string{
+		`INSERT INTO items (id, kind, title, path, root, size, mtime, added_at, updated_at) VALUES (7, 'movie', 'Heat', '/m/Heat.mkv', '/m', 1, 1, 1, 1)`,
+		`INSERT INTO progress (item_id, position_sec, duration_sec, updated_at) VALUES (7, 60, 120, 1)`,
+		`INSERT INTO streams (item_id, idx, type, codec) VALUES (7, 0, 'video', 'h264')`,
+		`INSERT INTO keyframes (item_id, times) VALUES (7, x'0000000000000000')`,
+		`INSERT INTO subtitles_external (item_id, path, language, format) VALUES (7, '/m/Heat.srt', 'eng', 'srt')`,
+	} {
+		if _, err := old.rw.Exec(q); err != nil {
+			t.Fatal(q, err)
+		}
+	}
+	// Control: version 21 takes a trailer and not an extra.
+	if _, err := old.rw.Exec(`INSERT INTO items (kind, path, root, size, mtime, added_at, updated_at) VALUES ('extra', '/m/x-extra.mkv', '/m', 1, 1, 1, 1)`); err == nil {
+		t.Fatal("control: version 21 takes kind extra")
+	}
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ctx := context.Background()
+	e, err := s.GetEntry(ctx, 7)
+	if err != nil || e.Item.Title != "Heat" || len(e.Streams) != 1 || len(e.External) != 1 || e.Progress == nil {
+		t.Fatalf("item 7 after the migration: %+v, %v", e, err)
+	}
+	if e.Item.OwnerDir != "" || e.Item.ExtraType != "" || e.Item.ExtraName != "" {
+		t.Errorf("the new columns of an old row = %q, %q, %q; want empty", e.Item.OwnerDir, e.Item.ExtraType, e.Item.ExtraName)
+	}
+	var keyframes int
+	if err := s.ro.QueryRow(`SELECT COUNT(*) FROM keyframes WHERE item_id = 7`).Scan(&keyframes); err != nil || keyframes != 1 {
+		t.Errorf("keyframes of item 7: %d, %v", keyframes, err)
+	}
+	for _, idx := range []string{"items_root", "items_browse", "items_title", "items_match", "items_fingerprint"} {
+		var n int
+		if err := s.ro.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = ?`, idx).Scan(&n); err != nil || n != 1 {
+			t.Errorf("index %s: %d, %v", idx, n, err)
+		}
+	}
+	if _, err := s.rw.Exec(`INSERT INTO items (kind, path, root, size, mtime, added_at, updated_at) VALUES ('extra', '/m/x-extra.mkv', '/m', 1, 1, 1, 1)`); err != nil {
+		t.Errorf("an extra: %v", err)
+	}
+	if _, err := s.rw.Exec(`INSERT INTO items (kind, path, root, size, mtime, added_at, updated_at) VALUES ('clip', '/m/c.mp4', '/m', 1, 1, 1, 1)`); err == nil {
+		t.Error("a clip was taken")
+	}
+}
+
 func trailerAt(path, ownerDir, title string, year int, show string) *Item {
 	return &Item{Kind: KindTrailer, Title: title, Year: year, Show: show, OwnerDir: ownerDir, Path: path,
 		Root: "/media", Size: 10, MTime: 5, Container: "mp4", DurationSec: 120}

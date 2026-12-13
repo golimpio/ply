@@ -66,9 +66,9 @@ func (s *Store) SetProgress(ctx context.Context, itemID int64, positionSec, dura
 	var out *Progress
 	err := s.write(ctx, prioHigh, func(tx *sql.Tx) error {
 		now := time.Now()
-		// A trailer is played, never resumed or marked: nothing is stored for it.
+		// A trailer or an extra is played, never resumed or marked: nothing is stored for it.
 		var kind string
-		if err := tx.QueryRowContext(ctx, `SELECT kind FROM items WHERE id = ?`, itemID).Scan(&kind); err == nil && kind == KindTrailer {
+		if err := tx.QueryRowContext(ctx, `SELECT kind FROM items WHERE id = ?`, itemID).Scan(&kind); err == nil && !Listed(kind) {
 			return nil
 		}
 		prev, err := getProgress(ctx, tx, itemID)
