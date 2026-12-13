@@ -17,6 +17,7 @@
     priority = undefined,
     hold = false,
     fit = 'cover',
+    onload = undefined,
   }: {
     img: Img | null;
     ratio: string;
@@ -26,6 +27,7 @@
     priority?: 'high' | 'low';
     hold?: boolean;
     fit?: 'cover' | 'contain';
+    onload?: (el: HTMLImageElement) => void;
   } = $props();
   const urgent = $derived(eager || priority === 'high');
   let released = $state(false);
@@ -50,7 +52,10 @@
     loaded = !!node?.complete && node.naturalWidth > 0;
   });
   $effect(() => {
-    if (el?.complete && el.naturalWidth > 0) loaded = true;
+    if (el?.complete && el.naturalWidth > 0) {
+      loaded = true;
+      onload?.(el);
+    }
   });
   // Dropped before it has loaded (a virtual grid's row scrolled away): let go of the request.
   $effect(() => {
@@ -78,7 +83,10 @@
       decoding="async"
       style:object-fit={fit}
       class:loaded
-      onload={() => (loaded = true)}
+      onload={() => {
+        loaded = true;
+        if (el) onload?.(el);
+      }}
       onerror={() => (failed = true)}
     />
   {/if}

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { useHeroAmbient } from '../lib/ambient.svelte';
   import type { Img } from '../lib/meta';
   import Art, { type ArtItem } from './Art.svelte';
 
@@ -27,11 +28,13 @@
     back?: boolean;
     children: Snippet;
   } = $props();
+
+  const heroAmbient = useHeroAmbient();
 </script>
 
 <section class="hero" class:tall class:back>
   <div class="backdrop" style:view-transition-name={landing ? 'hero-art' : undefined}>
-    <Art {item} {img} kind="backdrop" ratio="auto" {label} eager />
+    <Art {item} {img} kind="backdrop" ratio="auto" {label} eager onload={heroAmbient.apply} />
   </div>
   <div class="scrim"></div>
   <div class="content">
@@ -54,9 +57,9 @@
     position: absolute;
     inset: 0;
     z-index: var(--z-backdrop);
-    /* Dissolve into the room (and its projection light) instead of ending on an edge. */
-    mask-image: linear-gradient(to bottom, var(--mask-opaque) 50%, transparent 100%);
-    -webkit-mask-image: linear-gradient(to bottom, var(--mask-opaque) 50%, transparent 100%);
+    /* Smooth eased dissolve into the room and its artwork-matched background wash. */
+    mask-image: var(--hero-backdrop-mask);
+    -webkit-mask-image: var(--hero-backdrop-mask);
   }
   .backdrop :global(.picture) {
     height: 100%;
@@ -81,6 +84,9 @@
       linear-gradient(to bottom, var(--scrim-hero-top) 0%, var(--scrim-hero-top-mid) 22%, transparent 45%),
       linear-gradient(transparent 38%, var(--scrim-hero-mid) 70%, var(--scrim-hero-bottom) 100%),
       linear-gradient(90deg, var(--scrim-hero-side) 0%, var(--scrim-hero-side-mid) 45%, transparent 75%);
+    /* Fade the scrim itself out to transparent before the bottom edge so there is never a hard seam. */
+    mask-image: var(--hero-scrim-mask);
+    -webkit-mask-image: var(--hero-scrim-mask);
   }
   .content {
     padding: calc(var(--bar-h) + var(--space-2000)) var(--gutter) clamp(var(--space-1500), 4vw, var(--space-3000));

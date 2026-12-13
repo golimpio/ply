@@ -21,6 +21,7 @@
     eager = false,
     img = undefined,
     sizes = undefined,
+    onload = undefined,
   }: {
     item: ArtItem | undefined;
     kind?: 'thumb' | 'backdrop';
@@ -29,6 +30,7 @@
     eager?: boolean;
     img?: Img | null;
     sizes?: string;
+    onload?: (el: HTMLImageElement) => void;
   } = $props();
 
   const chosen = $derived(img !== undefined ? img : kind === 'backdrop' ? backdropImg(item) : wideImg(item));
@@ -38,6 +40,7 @@
   img={chosen}
   {ratio}
   {eager}
+  {onload}
   sizes={sizes ?? (kind === 'backdrop' ? '100vw' : '(max-width: 600px) 70vw, 320px')}
   label={label || item?.show || item?.title || ''}
 />

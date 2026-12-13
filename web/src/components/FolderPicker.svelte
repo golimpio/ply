@@ -200,7 +200,7 @@
     height: min(18rem, 40dvh);
     overflow-y: auto;
     border: 1px solid var(--line);
-    border-radius: var(--radius);
+    border-radius: var(--radius-item);
     background: var(--surface-well);
   }
   .list:focus-visible {
@@ -279,7 +279,7 @@
     align-items: flex-start;
     padding: var(--space-0700) var(--space-0800);
     border: 1px solid var(--line);
-    border-radius: var(--radius);
+    border-radius: var(--radius-item);
     cursor: pointer;
   }
   .kind label:has(input:checked) {

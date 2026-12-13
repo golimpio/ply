@@ -110,8 +110,10 @@
   --white-a45: rgb(242 239 233 / 0.45);
   --white-a55: rgb(242 239 233 / 0.55);
   --white-a82: rgb(242 239 233 / 0.82);
+  --black-a05: rgb(0 0 0 / 0.05);
   --black-a12: rgb(0 0 0 / 0.12);
   --black-a18: rgb(0 0 0 / 0.18);
+  --black-a25: rgb(0 0 0 / 0.25);
   --black-a35: rgb(0 0 0 / 0.35);
   --black-a45: rgb(0 0 0 / 0.45);
   --black-a50: rgb(0 0 0 / 0.5);
@@ -321,6 +323,11 @@
   --accent-wash: var(--tungsten-400-a08);
   --on-accent: var(--paper-100);
   --tint: var(--accent); /* set per page from artwork; see lib/ambient */
+  --ambient-edge: transparent; /* sampled bottom-edge artwork colour; see lib/ambient */
+  --ambient-wash: color-mix(in oklab, var(--ambient-edge) 58%, transparent);
+  --ambient-wash-mid: color-mix(in oklab, var(--ambient-edge) 34%, transparent);
+  --ambient-wash-low: color-mix(in oklab, var(--ambient-edge) 12%, transparent);
+  --ambient-glow: color-mix(in oklab, var(--tint) 22%, transparent);
   --brand-play-start: var(--amber-400);
   --brand-play-end: var(--amber-600);
   --brand-logo-h: var(--size-1700);
@@ -362,6 +369,24 @@
   --scrim-hero-narrow-mid: var(--velvet-950-a55);
   --progress-track: var(--black-a50);
   --mask-opaque: var(--black); /* the opaque end of a mask-image */
+  --hero-backdrop-mask: linear-gradient(
+    to bottom,
+    var(--mask-opaque) 0%,
+    var(--mask-opaque) 36%,
+    var(--black-a86) 50%,
+    var(--black-a55) 66%,
+    var(--black-a25) 80%,
+    var(--black-a05) 92%,
+    transparent 100%
+  );
+  --hero-scrim-mask: linear-gradient(
+    to bottom,
+    var(--mask-opaque) 0%,
+    var(--mask-opaque) 60%,
+    var(--black-a75) 76%,
+    var(--black-a35) 89%,
+    transparent 100%
+  );
   --dim-loading-art: 0.45; /* the item's own art, under a stream that is being prepared */
 
   /* Shadows and rings. */
@@ -383,11 +408,11 @@
 
   /* Radii: sharp gallery framing for artwork (2px), pill for interactive controls. */
   --radius-xs: var(--radius-2); /* the scrubber */
-  --radius-sm: var(--radius-2); /* badges, small tags, posters in lists */
+  --radius-sm: var(--radius-6); /* badges, small tags, posters in lists */
   --radius-kbd: var(--radius-4);
   --radius-item: var(--radius-10); /* rows of a menu, search hits, thumbnails */
-  --radius-row: var(--radius-4); /* rows of a list, the token field */
-  --radius: var(--radius-6); /* poster and still frames */
+  --radius-row: var(--radius-item); /* rows of a list, drop wells, sidebar tabs */
+  --radius: var(--radius-8); /* poster and still frames */
   --radius-lg: var(--radius-18); /* panels, dialogs */
   --radius-panel: var(--radius-18);
   --radius-pill: 999px;
@@ -424,7 +449,7 @@
   /* Opacity steps that repeat. */
   --opacity-disabled: 0.5;
   --light-dim: 0.08; /* the projection light with no film */
-  --light-lit: 0.18;
+  --light-lit: 1; /* with a film: its strength is in --ambient-wash and --ambient-glow */
 
   /* The A to Z rail of Movies and Shows (grid task). */
   --opacity-rail-idle: 0.45; /* until a pointer is over it, or it has the focus */
@@ -609,9 +634,19 @@
   --scrim-hero-side-mid: var(--paper-sheet-fade);
   --scrim-hero-narrow: var(--paper-sheet);
   --scrim-hero-narrow-mid: var(--paper-sheet-fade);
+  --ambient-wash: color-mix(in oklab, var(--ambient-edge) 16%, transparent);
+  --ambient-wash-mid: color-mix(in oklab, var(--ambient-edge) 9%, transparent);
+  --ambient-wash-low: color-mix(in oklab, var(--ambient-edge) 3%, transparent);
+  --ambient-glow: color-mix(in oklab, var(--tint) 10%, transparent);
   --tile-from: 24% 84%;
   --tile-to: 20% 74%;
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235c5852' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+}
+
+@property --ambient-edge {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: transparent;
 }
 
 :root[data-focus-ring='true'] {

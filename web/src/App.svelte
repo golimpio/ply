@@ -50,10 +50,11 @@
     if (playing) goBack();
   }
 
-  // Projection light: the current film's colour, eased in and out by CSS.
+  // Projection light and artwork-matched background wash, eased in and out by CSS.
   $effect(() => {
     document.documentElement.style.setProperty('--tint', ambient.color || 'var(--accent)');
-    document.documentElement.toggleAttribute('data-lit', !!ambient.color);
+    document.documentElement.style.setProperty('--ambient-edge', ambient.edge || 'transparent');
+    document.documentElement.toggleAttribute('data-lit', !!(ambient.color || ambient.edge));
   });
 
   // The background queue's live feed, for the header's indicator and the Activity page. Closed while
@@ -171,16 +172,28 @@
 {/if}
 
 <style>
-  /* The light thrown by the screen: a soft wash of the current film's colour
-     from the top of the room, fading out before the content. */
+  /* The light thrown by the screen and the artwork-matched background wash: extends
+     continuously beneath the hero and fades seamlessly into the room below. */
   .light {
-    position: fixed;
-    inset: 0;
+    position: absolute;
+    inset: 0 0 auto;
+    height: min(145vh, 100%);
     z-index: var(--z-under);
     pointer-events: none;
-    background: radial-gradient(130% 90% at 30% 0%, var(--tint), transparent 80%);
+    background:
+      linear-gradient(
+        to bottom,
+        var(--ambient-wash) 0%,
+        var(--ambient-wash) 44%,
+        var(--ambient-wash-mid) 64%,
+        var(--ambient-wash-low) 82%,
+        transparent 100%
+      ),
+      radial-gradient(125% 85% at 32% 0%, var(--ambient-glow), transparent 78%);
     opacity: var(--light-dim);
-    transition: opacity var(--motion-light) var(--ease);
+    transition:
+      opacity var(--motion-light) var(--ease),
+      --ambient-edge var(--motion-light) var(--ease);
   }
   :global(html[data-lit]) .light {
     opacity: var(--light-lit);

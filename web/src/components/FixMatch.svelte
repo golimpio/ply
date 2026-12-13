@@ -299,7 +299,7 @@
     color: inherit;
     background: transparent;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: var(--radius-item);
     cursor: pointer;
   }
   .result:hover:not(:disabled),

@@ -25,8 +25,9 @@ html {
   background: var(--surface-room);
   color: var(--text);
 }
-/* No body background: the fixed projection-light layer (z-index -1) must paint above the room. */
+/* No body background: the projection-light layer (z-index -1) must paint above the room. */
 body {
+  position: relative;
   margin: 0;
 }
 
@@ -614,7 +615,7 @@ select.settings-input option {
   padding: var(--space-0850) var(--space-1000);
   background: color-mix(in oklab, var(--warn) 12%, var(--surface-raised));
   border: 1px solid color-mix(in oklab, var(--warn) 40%, transparent);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
 }
 .review-note svg {
   width: 1.3rem;
