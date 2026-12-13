@@ -429,7 +429,7 @@ const scenarios = {
       const wrap = document.querySelector('.row-wrap').getBoundingClientRect();
       const card = document.querySelector('#season-tab-1 .frame').getBoundingClientRect();
       const head = document.querySelector('.season-head').getBoundingClientRect();
-      return { sideways: document.documentElement.scrollWidth > innerWidth, inside: wrap.left >= 0 && wrap.right <= innerWidth, onColumn: Math.round(card.left - head.left) };
+      return { sideways: document.documentElement.scrollWidth > innerWidth, inside: wrap.left >= 0 && wrap.right <= innerWidth, wrap: [Math.round(wrap.left), Math.round(wrap.right)], onColumn: Math.round(card.left - head.left) };
     });
     check('a wide window keeps the room inside itself, the posters on the page column', !pulled.sideways && pulled.inside && pulled.onColumn === 0, JSON.stringify(pulled));
     await wide.context.close();
@@ -451,21 +451,34 @@ const scenarios = {
     check('not the page', (await page.evaluate(() => window.scrollY)) === y);
     check('in its middle: an arrow each way', (await back.count()) === 1 && (await forward.count()) === 1);
     // The row at a snap point, a whole season at its left edge and that season selected: its ring must
-    // not meet the back arrow. (Set at once: a smooth page and its snap take their own time.)
-    await row.evaluate((el) => (el.scrollLeft = 152));
-    await until(async () => (await row.evaluate((el) => Math.round(el.scrollLeft))) === 152);
+    // not meet the back arrow. (The smooth page is left to settle first, and the season is then pinned
+    // to the row's edge: a row still moving under the click would otherwise be measured elsewhere.)
+    await until(async () => {
+      const was = await row.evaluate((el) => Math.round(el.scrollLeft));
+      await sleep(120);
+      return (await row.evaluate((el) => Math.round(el.scrollLeft))) === was;
+    });
     const edge = await row.evaluate((el) => {
       const r = el.getBoundingClientRect();
       return [...el.querySelectorAll('[role="tab"]')].find((t) => { const b = t.getBoundingClientRect(); return b.left >= r.left + 6 && b.right <= r.right - 6; })?.id;
     });
     await page.locator(`#${edge}`).click();
     await until(async () => (await page.evaluate(() => location.hash)).endsWith(`?s=${edge.replace('season-tab-', '')}`));
+    // Its snap point: the poster starts at the row's edge (the snap the browser would have chosen).
+    await row.evaluate((el, id) => {
+      const contentLeft = el.getBoundingClientRect().left + parseFloat(getComputedStyle(el).paddingLeft);
+      el.scrollLeft += document.getElementById(id).querySelector('.frame').getBoundingClientRect().left - contentLeft;
+    }, edge);
+    await sleep(80);
     const beside = await page.evaluate((id) => {
       const a = document.querySelector('.arrow.back').getBoundingClientRect();
+      const el = document.querySelector('.row-wrap [role="tablist"]');
       const card = document.getElementById(id);
-      return { ring: card.getAttribute('aria-selected'), gap: Math.round(card.querySelector('.frame').getBoundingClientRect().left - a.right) };
+      const contentLeft = el.getBoundingClientRect().left + parseFloat(getComputedStyle(el).paddingLeft);
+      const frame = card.querySelector('.frame').getBoundingClientRect();
+      return { ring: card.getAttribute('aria-selected'), atEdge: Math.abs(frame.left - contentLeft) < 1, gap: Math.round(frame.left - a.right) };
     }, edge);
-    check('the selected season is the one at the edge (positive control for its ring)', beside.ring === 'true');
+    check('the selected season is the one at the edge (positive control for its ring)', beside.ring === 'true' && beside.atEdge, JSON.stringify(beside));
     check('the back arrow keeps clear of its ring', beside.gap >= 10, `${beside.gap}px`);
     // To the end with the forward arrow holding the focus: the arrow with nothing after it goes, and
     // the one left in the row takes the focus (a removed button would drop it).

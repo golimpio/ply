@@ -209,7 +209,8 @@
     min-width: 0;
   }
   /* The room the arrows sit in either side of the posters (the selected ring's 4 px inside its gap).
-     A wide window takes that room out of the page's margin, so the row stays on its column. */
+     A wide window takes that room out of the page's margin, so the row stays on its column — and the
+     room is no wider than that margin (tokens.css), so it stays inside the window. */
   .row-wrap.has-arrows {
     padding-inline: var(--season-arrow-room);
   }

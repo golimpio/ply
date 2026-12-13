@@ -492,9 +492,11 @@
   /* A season poster is 2:3: its height, for what is centred on one (the row's arrows). */
   --season-poster-h: calc(var(--season-w) * 1.5);
   /* The season row's arrows: the button, its inset from the row's edge, its clearance from a poster
-     (the selected ring's 4 px inside that), and the room either side that holds it. */
-  --season-arrow-w: 2.25rem;
-  --season-arrow-inset: 0.5rem;
+     (the selected ring's 4 px inside that), and the room either side that holds it. A wide window
+     takes that room out of the page's margin, so it adds up to --gutter's 3 rem at its widest: a
+     wider room pulls the row past the window's edge (e2e/watched-ui.mjs). */
+  --season-arrow-w: 2rem;
+  --season-arrow-inset: 0.25rem;
   --season-arrow-gap: 0.75rem;
   --season-arrow-room: calc(var(--season-arrow-w) + var(--season-arrow-inset) + var(--season-arrow-gap));
   --ring-selected: 0 0 0 2px var(--surface-room), 0 0 0 4px var(--text);
