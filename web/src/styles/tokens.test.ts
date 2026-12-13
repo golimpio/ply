@@ -144,3 +144,27 @@ describe('check-tokens', () => {
     expect(checkSources(tree)).toEqual([]);
   });
 });
+
+// Mutants caught: a step out of order (the old --fs-2xl-2 1.65rem above --fs-3xl 1.45rem); a
+// positional step (--fs-sm-3) defined again; a step dropped from the scale.
+describe('the type scale', () => {
+  const css = tree['styles/tokens.css'];
+  const value = (name: string): string => new RegExp(`${name}:\\s*([^;]+);`).exec(css)?.[1].trim() ?? '';
+  const rem = (name: string): number => {
+    const v = value(name);
+    const prim = /^var\((--size-\d+)\)$/.exec(v)?.[1];
+    return parseFloat(prim ? value(prim) : v);
+  };
+  const STEPS = ['2xs', 'xs', 'sm', 'md', 'base', 'lg', 'xl', '2xl', '3xl', '4xl', '5xl'];
+
+  it('is eleven named steps, each larger than the one before', () => {
+    const sizes = STEPS.map((s) => rem(`--fs-${s}`));
+    expect(sizes.every((n) => n > 0)).toBe(true); // positive control: every step was found
+    for (let i = 1; i < sizes.length; i++) expect(sizes[i], `--fs-${STEPS[i]}`).toBeGreaterThan(sizes[i - 1]);
+  });
+
+  it('has no positional steps left', () => {
+    expect(css).toContain('--fs-sm:'); // control: the scale is there
+    expect(css.match(/--fs-[a-z0-9]+-\d+:/g)).toBeNull();
+  });
+});

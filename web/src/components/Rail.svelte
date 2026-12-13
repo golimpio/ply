@@ -117,7 +117,7 @@
   .chapter-sub {
     font-family: var(--font-display);
     font-style: italic;
-    font-size: var(--fs-lg-2);
+    font-size: var(--fs-lg);
     color: var(--text-muted);
   }
   .subhead {

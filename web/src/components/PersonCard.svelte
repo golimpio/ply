@@ -44,12 +44,12 @@
   .name {
     margin-top: var(--space-0650);
     font-weight: var(--fw-semibold-2);
-    font-size: var(--fs-sm-4);
+    font-size: var(--fs-md);
     line-height: var(--lh-snug);
   }
   .role {
     color: var(--text-muted);
-    font-size: var(--fs-xs-2);
+    font-size: var(--fs-sm);
     line-height: var(--lh-snug-2);
     display: -webkit-box;
     -webkit-line-clamp: 2;

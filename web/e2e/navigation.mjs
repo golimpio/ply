@@ -207,7 +207,9 @@ const scenarios = {
     await page.locator('header nav a[href="#/movies"]').click();
     await page.locator('.grid .card').nth(12).waitFor(); // a virtual grid: a screenful of cards, not all 120
     await page.locator('a.chip', { hasText: 'Newest' }).click();
-    await page.locator('a.chip', { hasText: 'Unwatched' }).click();
+    await page.locator('button[aria-haspopup="menu"]').click(); // Unwatched lives in the Filters menu
+    await page.locator('[role^="menuitem"]', { hasText: 'Unwatched' }).click();
+    await until(async () => (await hash(page)).includes('f=unwatched'));
     const view = await hash(page);
     check('the sort and the filter are in the hash', view === '#/movies?sort=year&f=unwatched', view);
     check('Movies, a top-level section, has no Back button', (await back(page).count()) === 0);

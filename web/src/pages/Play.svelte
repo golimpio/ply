@@ -1,7 +1,9 @@
 <script lang="ts">
-  import { api } from '../lib/api';
+  import { untrack } from 'svelte';
+  import type { ItemDetail } from '../lib/api';
+  import { detail as loadDetail } from '../lib/details.svelte';
+  import { messageOf } from '../lib/errors';
   import { goBack } from '../lib/router.svelte';
-  import { resource } from '../lib/resource.svelte';
   import Icon from '../components/Icon.svelte';
   import Player from '../components/Player.svelte';
 
@@ -13,7 +15,36 @@
     onStop?: () => void;
   } = $props();
 
-  const detail = resource(() => api.item(id));
+  // The detail page (or a hovered card) has usually just fetched this item: its copy starts the
+  // player at once. The player asks for its own playback decision, so a copy's is never used, and
+  // the fresh detail that lands later does not swap the item under a player already playing.
+  // Only `id` drives this: the cache reads the library version, and a scan (or the tab coming
+  // back) must not tear down a player that is playing, on AirPlay or not.
+  let data = $state.raw<ItemDetail>();
+  let error = $state('');
+  $effect(() => {
+    const ac = new AbortController();
+    const d = untrack(() => loadDetail(id, ac.signal));
+    data = d.cached;
+    error = '';
+    d.fresh.then(
+      (got) => {
+        if (!ac.signal.aborted && !data) data = got;
+      },
+      (e: unknown) => {
+        if (!ac.signal.aborted && !data) error = messageOf(e);
+      },
+    );
+    return () => ac.abort();
+  });
+  const detail = {
+    get data() {
+      return data;
+    },
+    get error() {
+      return error;
+    },
+  };
 
   // Until the player is there (the item loading, or failing to), Escape and ✕ leave as the
   // player's do: a fetch that never answers must not leave a home-screen app with no way out.

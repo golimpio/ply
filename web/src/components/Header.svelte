@@ -112,7 +112,7 @@
     align-items: baseline;
     gap: var(--space-0350);
     color: var(--text-muted);
-    font-size: var(--fs-sm-3);
+    font-size: var(--fs-sm);
     font-weight: var(--fw-medium);
     padding: var(--space-0350) 0;
     border-bottom: 2px solid transparent;
@@ -134,7 +134,7 @@
   }
   .nav-count {
     font-family: var(--font-mono);
-    font-size: var(--fs-2xs-2);
+    font-size: var(--fs-xs);
     color: var(--text-faint);
   }
   .grow {
@@ -142,7 +142,7 @@
   }
   .status {
     color: var(--text-muted);
-    font-size: var(--fs-xs-3);
+    font-size: var(--fs-sm);
   }
   @media (max-width: 600px) {
     nav,

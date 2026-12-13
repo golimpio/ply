@@ -69,10 +69,15 @@ export function hdrLabel(hdr?: boolean | string | null): string {
   return s.toUpperCase();
 }
 
+const pad2 = (n?: number) => String(n ?? 0).padStart(2, '0');
+
 export function episodeLabel(season?: number, episode?: number): string {
-  const s = String(season ?? 0).padStart(2, '0');
-  const e = String(episode ?? 0).padStart(2, '0');
-  return `S${s}E${e}`;
+  return `${seasonCode(season)}E${pad2(episode)}`;
+}
+
+/** "S01": a season's number as the episode codes write it ("S00", the specials). */
+export function seasonCode(season?: number): string {
+  return `S${pad2(season)}`;
 }
 
 /** "Specials" for 0, "Season N"; "" when no season is given (an extra of the series' own, M14). */

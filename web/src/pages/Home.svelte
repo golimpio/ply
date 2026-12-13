@@ -494,7 +494,7 @@
     align-items: baseline;
     gap: var(--space-0450);
     font-family: var(--font-mono);
-    font-size: var(--fs-2xs-2);
+    font-size: var(--fs-xs);
     letter-spacing: 0.04em;
     color: var(--text-muted);
     text-transform: uppercase;

@@ -1078,7 +1078,7 @@
   }
   .why {
     flex: none;
-    font-size: var(--fs-sm-3);
+    font-size: var(--fs-sm);
   }
   .why summary {
     cursor: pointer;

@@ -41,7 +41,7 @@
     min-height: 44px;
     padding: var(--space-0300) 0;
     font: inherit;
-    font-size: var(--fs-3xs);
+    font-size: var(--fs-2xs);
     font-weight: var(--fw-medium-2);
     color: var(--text-muted);
     background: none;

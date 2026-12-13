@@ -133,7 +133,7 @@
     overflow: hidden;
   }
   .review .poster :global(.tile) {
-    font-size: var(--fs-3xs);
+    font-size: var(--fs-2xs);
   }
   .review .text {
     min-width: 0;
@@ -151,7 +151,7 @@
   }
   .episodes {
     margin-top: var(--space-0300);
-    font-size: var(--fs-xs-3);
+    font-size: var(--fs-sm);
   }
   .episodes summary {
     color: var(--warn);

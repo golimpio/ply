@@ -177,31 +177,18 @@
   --family-display: 'Instrument Serif', Georgia, serif;
   --family-system: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --family-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
-  --size-0700: 0.7rem;
   --size-0720: 0.72rem;
-  --size-0750: 0.75rem;
-  --size-0780: 0.78rem;
   --size-0800: 0.8rem;
-  --size-0820: 0.82rem;
-  --size-0850: 0.85rem;
   --size-0875: 0.875rem;
-  --size-0880: 0.88rem;
-  --size-0900: 0.9rem;
-  --size-0920: 0.92rem;
-  --size-0925: 0.925rem;
   --size-0950: 0.95rem;
   --size-1000: 1rem;
   --size-1050: 1.05rem;
-  --size-1080: 1.08rem;
   --size-1150: 1.15rem;
-  --size-1200: 1.2rem;
   --size-1300: 1.3rem;
   --size-1450: 1.45rem;
-  --size-1650: 1.65rem;
   --size-1700: 1.7rem;
   --size-1850: 1.85rem;
   --size-2200: 2.2rem;
-  --size-2600: 2.6rem;
 
   /* ======== Semantic tokens ======== */
 
@@ -507,34 +494,21 @@
   --font-display: var(--family-display);
   --font-mono: var(--family-mono);
 
-  /* Type scale: from 3xs up to 4xl. */
-  --fs-3xs: var(--size-0700);
+  /* Type scale: eleven steps, each larger than the one before (2xs labels ... 4xl section
+     headings, 5xl the jump letter). */
   --fs-2xs: var(--size-0720);
-  --fs-2xs-2: var(--size-0750);
-  --fs-2xs-3: var(--size-0780);
   --fs-xs: var(--size-0800);
-  --fs-xs-2: var(--size-0820);
-  --fs-xs-3: var(--size-0850);
   --fs-sm: var(--size-0875);
-  --fs-sm-2: var(--size-0880);
-  --fs-sm-3: var(--size-0900);
-  --fs-sm-4: var(--size-0920);
-  --fs-md: var(--size-0925);
-  --fs-md-2: var(--size-0950);
+  --fs-md: var(--size-0950);
   --fs-base: var(--size-1000);
   --fs-lg: var(--size-1050);
-  --fs-lg-2: var(--size-1080);
   --fs-xl: var(--size-1150);
-  --fs-xl-2: var(--size-1200);
   --fs-2xl: var(--size-1300);
-  --fs-2xl-2: var(--size-1650);
   --fs-3xl: var(--size-1450);
-  --fs-3xl-2: var(--size-1850);
-  --fs-4xl: var(--size-2200);
-  --fs-4xl-2: var(--size-2600);
+  --fs-4xl: var(--size-1850);
+  --fs-5xl: var(--size-2200);
   /* Fluid sizes. */
   --fs-lede: clamp(1.05rem, 1.7vw, 1.3rem);
-  --fs-lede-2: clamp(1rem, 1.6vw, 1.15rem);
   --fs-subtitle: clamp(1.2rem, 2.2vw, 1.75rem);
   --fs-tile: clamp(1.5rem, 5vw, 2.5rem);
   --fs-h1: clamp(2.1rem, 4.2vw, 3.25rem);

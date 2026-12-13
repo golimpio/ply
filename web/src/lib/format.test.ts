@@ -1,13 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import {
   endsAtLabel,
+  episodeLabel,
   formatAudioTrack,
   formatVideoSpec,
   isExternalSubtitle,
+  seasonCode,
   subtitleDetails,
   subtitleFormatLabel,
   trackFlags,
 } from './format';
+
+// Mutants caught: seasonCode without padding ("S1"), episodeLabel dropping its season code.
+describe('seasonCode', () => {
+  it('writes the season as the episode codes do', () => {
+    expect(seasonCode(1)).toBe('S01');
+    expect(seasonCode(12)).toBe('S12');
+    expect(seasonCode(0)).toBe('S00');
+    expect(episodeLabel(3, 7)).toBe('S03E07');
+    expect(episodeLabel(3, 7).startsWith(seasonCode(3))).toBe(true);
+  });
+});
 
 describe('formatVideoSpec', () => {
   it('classifies scope 1920x800 as 1080p rather than 800p', () => {

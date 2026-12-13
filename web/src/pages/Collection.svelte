@@ -100,7 +100,7 @@
   .overview {
     margin: 0;
     max-width: 65ch;
-    font-size: var(--fs-lede-2);
+    font-size: var(--fs-lede);
     line-height: var(--lh-relaxed);
     color: var(--text-lede);
   }

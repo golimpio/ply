@@ -26,7 +26,7 @@
     min-height: var(--target-min);
     gap: var(--space-0350);
     padding: var(--space-0350) var(--space-0950) var(--space-0350) var(--space-0650);
-    font-size: var(--fs-sm-3);
+    font-size: var(--fs-sm);
     font-weight: var(--fw-medium);
     width: fit-content;
     max-width: 100%;

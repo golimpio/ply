@@ -272,7 +272,7 @@
     box-shadow: var(--ring-hairline);
   }
   .portrait :global(.tile) {
-    font-size: var(--fs-4xl);
+    font-size: var(--fs-5xl);
   }
   .who {
     min-width: 0;

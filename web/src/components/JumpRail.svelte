@@ -143,7 +143,7 @@
     background: transparent;
     color: var(--text-muted);
     font: inherit;
-    font-size: var(--fs-3xs);
+    font-size: var(--fs-2xs);
     font-weight: var(--fw-semibold);
     line-height: var(--lh-none);
     cursor: pointer;
@@ -170,7 +170,7 @@
     backdrop-filter: var(--blur-menu);
     box-shadow: var(--shadow-menu);
     color: var(--text);
-    font-size: var(--fs-4xl);
+    font-size: var(--fs-5xl);
     font-weight: var(--fw-bold);
     pointer-events: none;
   }

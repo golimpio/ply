@@ -113,7 +113,7 @@
     gap: var(--space-0300);
   }
   label span {
-    font-size: var(--fs-xs-3);
+    font-size: var(--fs-sm);
     color: var(--text-muted);
   }
   input,

@@ -20,16 +20,29 @@ export interface Detail {
   fresh: Promise<ItemDetail>;
 }
 
+function sync(): void {
+  if (version === app.libraryVersion) return;
+  version = app.libraryVersion;
+  cache.clear();
+  inflight.clear(); // a fetch from before the scan is not shared after it
+}
+
 export function detail(id: number, signal?: AbortSignal): Detail {
-  if (version !== app.libraryVersion) {
-    version = app.libraryVersion;
-    cache.clear();
-    inflight.clear(); // a fetch from before the scan is not shared after it
-  }
+  sync();
   const cached = cache.get(id);
   if (signal?.aborted) return { cached, fresh: Promise.reject(signal.reason) };
   const fresh = fetchDetail(id);
   return { cached, fresh: signal ? abortable(fresh, signal) : fresh };
+}
+
+/**
+ * Warm the cache for a page the viewer is about to open (a card hovered or touched, the next
+ * episode): a detail already kept or on its way is not asked for again. Errors are the visit's.
+ */
+export function prefetch(id: number): void {
+  sync();
+  if (cache.has(id)) return;
+  fetchDetail(id).catch(() => {}); // one in flight is shared, not asked for again
 }
 
 function fetchDetail(id: number): Promise<ItemDetail> {

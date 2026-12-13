@@ -12,6 +12,6 @@
 <style>
   .tmdb-notice {
     margin: 0;
-    font-size: var(--fs-xs-3);
+    font-size: var(--fs-sm);
   }
 </style>

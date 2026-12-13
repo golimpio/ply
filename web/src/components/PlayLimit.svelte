@@ -152,7 +152,7 @@
     font-weight: var(--fw-semibold-2);
   }
   .what .muted {
-    font-size: var(--fs-xs-3);
+    font-size: var(--fs-sm);
   }
   .tabular {
     font-variant-numeric: tabular-nums;

@@ -147,3 +147,38 @@ describe('detail', () => {
     expect(api.item).toHaveBeenCalledTimes(1);
   });
 });
+
+// Mutants caught: prefetch fetching what is cached (a hover storm); prefetch not caching (the
+// visit paints nothing); prefetch ignoring a scan; a failed prefetch unhandled.
+describe('prefetch', () => {
+  it('warms the cache, so the visit paints at once', async () => {
+    lib.prefetch(1);
+    expect(api.item).toHaveBeenCalledTimes(1);
+    lib.prefetch(1); // in flight: not asked again
+    expect(api.item).toHaveBeenCalledTimes(1);
+    await visit(2); // let the first land
+    expect(lib.detail(1).cached?.id).toBe(1);
+  });
+
+  it('asks nothing for a detail already kept', async () => {
+    await visit(1);
+    const calls = api.item.mock.calls.length;
+    lib.prefetch(1);
+    expect(api.item).toHaveBeenCalledTimes(calls);
+  });
+
+  it('asks again after a scan', async () => {
+    await visit(1);
+    const calls = api.item.mock.calls.length;
+    app.libraryVersion++;
+    lib.prefetch(1);
+    expect(api.item).toHaveBeenCalledTimes(calls + 1);
+  });
+
+  it('swallows its own failure; the visit sees its own', async () => {
+    api.item.mockRejectedValueOnce(new Error('HTTP 500'));
+    lib.prefetch(1);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(lib.detail(1).cached).toBeUndefined();
+  });
+});

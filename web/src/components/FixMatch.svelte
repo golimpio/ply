@@ -330,7 +330,7 @@
     font-variant-numeric: tabular-nums;
   }
   .orig {
-    font-size: var(--fs-xs-3);
+    font-size: var(--fs-sm);
   }
   .overview {
     margin: var(--space-0200) 0 0;
@@ -347,7 +347,7 @@
   }
   .by-id {
     margin: var(--space-0750) var(--space-0500) 0;
-    font-size: var(--fs-sm-3);
+    font-size: var(--fs-sm);
   }
   .link-btn {
     padding: 0;

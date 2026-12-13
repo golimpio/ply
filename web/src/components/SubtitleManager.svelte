@@ -511,7 +511,7 @@
     align-items: flex-start;
     gap: var(--space-0600);
     padding: var(--space-0750) var(--space-0850);
-    font-size: var(--fs-sm-2);
+    font-size: var(--fs-sm);
     color: var(--text-muted);
     background: var(--surface-room);
     border: 1px solid var(--line);
@@ -605,7 +605,7 @@
     min-width: 0;
   }
   .row-meta {
-    font-size: var(--fs-xs-2);
+    font-size: var(--fs-sm);
     color: var(--text-muted);
   }
 
@@ -735,7 +735,7 @@
     max-width: 18rem;
   }
   .field-label {
-    font-size: var(--fs-xs-2);
+    font-size: var(--fs-sm);
     color: var(--text-muted);
   }
   .checkbox {

@@ -14,6 +14,7 @@
 </script>
 
 <script lang="ts">
+  import { seasonCode } from '../lib/format';
   import { inView, scrollEdges, scrollToShow, type ScrollEdges } from '../lib/seasons';
   import Icon from './Icon.svelte';
   import Picture from './Picture.svelte';
@@ -152,7 +153,8 @@
       priority={visible?.has(i) ? 'high' : 'low'}
       hold={!ready || !visible}
     />
-    {#if s.fallback}<span class="over" aria-hidden="true">{s.name}</span>{/if}
+    <!-- Every fallback card wears the same show poster: the season's number tells them apart. -->
+    {#if s.fallback}<span class="over" aria-hidden="true">{#if s.season > 0}<span class="code">{seasonCode(s.season)}</span>{/if}{s.name}</span>{/if}
     <!-- Its words are said after the name (below): "Season 1, 3 episodes, Watched". -->
     {#if s.badge}<span class="corner" aria-hidden="true"><WatchBadge badge={s.badge} /></span>{/if}
   </div>
@@ -316,6 +318,13 @@
     color: var(--text);
     background: linear-gradient(to top, var(--scrim-season-label), transparent);
     border-radius: 0 0 var(--radius) var(--radius);
+  }
+  .over .code {
+    display: block;
+    font-family: var(--font-display);
+    font-weight: var(--fw-regular);
+    font-size: var(--fs-2xl);
+    line-height: var(--lh-tight);
   }
   .corner {
     position: absolute;

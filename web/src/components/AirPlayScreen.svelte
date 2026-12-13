@@ -43,7 +43,7 @@
   }
   h2 {
     margin: var(--space-2000) 0 0;
-    font-size: var(--fs-2xl-2);
+    font-size: var(--fs-4xl);
     font-weight: var(--fw-semibold-2);
     color: var(--text);
   }

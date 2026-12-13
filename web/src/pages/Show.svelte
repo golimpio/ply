@@ -576,7 +576,7 @@
     overflow: hidden;
   }
   .thumb :global(.tile) {
-    font-size: var(--fs-xl-2);
+    font-size: var(--fs-xl);
   }
   .bar {
     position: absolute;
@@ -631,7 +631,7 @@
     padding-left: var(--space-2250);
     max-width: 70ch;
     color: var(--text-muted);
-    font-size: var(--fs-sm-3);
+    font-size: var(--fs-sm);
     line-height: var(--lh-body-2);
     display: -webkit-box;
     -webkit-line-clamp: 2;

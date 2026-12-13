@@ -59,6 +59,7 @@ const ITEMS = [
   { ...row, id: 1, kind: 'movie', title: 'Aquaman and the Lost Kingdom', year: 2023, durationSec: 7440, addedAt: 3 },
   { ...row, id: 2, kind: 'movie', title: 'Heat', year: 1995, durationSec: 10_680, addedAt: 2 },
   { ...row, id: 3, kind: 'episode', title: 'Pilot', episodeTitle: 'Pilot', show: SHOW, season: 1, episode: 2, durationSec: 2700, addedAt: 1 },
+  { ...row, id: 4, kind: 'episode', title: 'Second', episodeTitle: 'Second', show: SHOW, season: 1, episode: 3, durationSec: 2700, addedAt: 0 },
 ];
 
 const VIDEO_1080 = { index: 0, type: 'video', codec: 'hevc', codecTag: 'hvc1', width: 1920, height: 1080, pixFmt: 'yuv420p', default: true };
@@ -96,10 +97,16 @@ const DETAIL = {
     playback: { method: 'remux', videoAction: 'copy', audioAction: 'copy', audioIndex: 1, startSec: 0, url: '', reasons: ['container mkv is remuxed for this browser'] },
   },
 };
+DETAIL[4] = { ...DETAIL[3], path: 'Cool Show S01E03 Second.mkv' };
 const detail = (it) => ({ ...it, ...DETAIL[it.id] });
 
-/** A fresh page on the mocked server; `errors` collects the page's own exceptions. */
+/**
+ * A fresh page on the mocked server; `errors` collects the page's own exceptions, `gets` counts the
+ * detail requests per item id, and an id in `stall` gets no answer at all (a share gone slow).
+ */
 async function open(browser, width = 1280) {
+  const gets = new Map();
+  const stall = new Set();
   const context = await browser.newContext({ viewport: { width, height: 900 }, serviceWorkers: 'block' });
   const page = await context.newPage();
   const errors = [];
@@ -126,15 +133,26 @@ async function open(browser, width = 1280) {
     }
     const m = /^\/api\/items\/(\d+)$/.exec(p);
     if (m) {
-      const it = ITEMS.find((i) => i.id === Number(m[1]));
+      const id = Number(m[1]);
+      gets.set(id, (gets.get(id) ?? 0) + 1);
+      if (stall.has(id)) return; // never answered
+      const it = ITEMS.find((i) => i.id === id);
       if (!it) return json(route, { error: 'not found' }, 404);
       const d = detail(it);
       return json(route, it.id === 1 ? { ...d, subtitles: item1Subs } : d);
     }
     return json(route, { error: `unmocked ${p}` }, 404);
   });
-  return { context, page, errors };
+  return { context, page, errors, gets, stall };
 }
+
+const until = async (what, ok) => {
+  for (let i = 0; i < 100; i++) {
+    if (await ok()) return;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error(`timed out: ${what}`);
+};
 
 // ---- reading the block ---------------------------------------------------------------------------
 
@@ -267,6 +285,52 @@ const scenarios = {
     const overflowsDoc = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     check('360 px: subtitles table does not widen the page', !overflowsDoc);
     check('no page error', errors.length === 0, errors.join('; '));
+    await context.close();
+  },
+
+  // Slow-NAS prefetch (WP8). Mutants caught: MediaCard's onpointerenter/warm() dropped (nothing is
+  // asked for on hover); Item's next-episode effect dropped.
+  async 'hovering a film card asks for its page before the click'(browser) {
+    const { context, page, errors, gets } = await open(browser);
+    await page.goto(`${base}/#/movies`);
+    const card = page.locator('a.card[href="#/item/2"]');
+    await card.waitFor({ timeout: 5000 });
+    check('nothing asked for before the hover (control)', !gets.get(2), String(gets.get(2)));
+    await card.hover();
+    await until('the hovered film’s detail', () => gets.get(2) === 1);
+    check('the hover asks for the film’s detail once', gets.get(2) === 1, String(gets.get(2)));
+    check('no page error', errors.length === 0, errors.join('; '));
+    await context.close();
+  },
+
+  async 'an episode page warms the next episode'(browser) {
+    const { context, page, errors, gets } = await open(browser);
+    await page.goto(`${base}/#/item/3`);
+    await factsReady(page);
+    check('the next episode is linked (control)', (await page.locator('.siblings a.next').getAttribute('href')) === '#/item/4');
+    await until('the next episode’s detail', () => gets.get(4) === 1);
+    check('the next episode’s detail is asked for once', gets.get(4) === 1, String(gets.get(4)));
+    check('no page error', errors.length === 0, errors.join('; '));
+    await context.close();
+  },
+
+  // Play paints from the details cache (WP8). Mutants caught: Play back on its own api.item fetch
+  // (it waits on the stalled request); Play swapping in or waiting for the fresh detail.
+  async 'the player opens at once from the page’s copy, though the share has gone slow'(browser) {
+    const { context, page, stall } = await open(browser);
+    // Control: with no copy, a stalled detail keeps the player waiting.
+    stall.add(2);
+    await page.goto(`${base}/#/play/2`);
+    await page.locator('.play .status').waitFor({ timeout: 5000 });
+    check('no copy: the player waits for the detail (control)', (await page.locator('.play .status').textContent())?.includes('Loading'));
+    stall.delete(2);
+
+    await page.goto(`${base}/#/item/1`);
+    await factsReady(page);
+    stall.add(1); // every later ask for the film hangs
+    await page.goto(`${base}/#/play/1`);
+    await until('the player', async () => (await page.locator('.play video').count()) === 1);
+    check('the player is there while the fresh detail hangs', (await page.locator('.play .status').count()) === 0);
     await context.close();
   },
 };

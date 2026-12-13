@@ -85,7 +85,7 @@
     border-color: color-mix(in oklab, var(--warn) 35%, transparent);
   }
   .n {
-    font-size: var(--fs-xs-3);
+    font-size: var(--fs-sm);
     font-weight: var(--fw-bold);
     line-height: var(--lh-none);
   }

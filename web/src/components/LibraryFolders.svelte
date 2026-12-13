@@ -350,7 +350,7 @@
   }
   .folders p {
     margin: 0;
-    font-size: var(--fs-sm-3);
+    font-size: var(--fs-sm);
   }
   .head {
     display: flex;
@@ -367,13 +367,13 @@
   .path {
     min-width: 0;
     overflow-wrap: anywhere;
-    font-size: var(--fs-md-2);
+    font-size: var(--fs-md);
   }
   .tag {
     flex: none;
     margin-left: auto;
     padding: var(--space-0100) var(--space-0550);
-    font-size: var(--fs-2xs-3);
+    font-size: var(--fs-xs);
     color: var(--text-muted);
     border: 1px solid var(--line);
     border-radius: var(--radius-pill);
@@ -393,7 +393,7 @@
   }
   .note {
     flex: 1 1 14rem;
-    font-size: var(--fs-xs-3);
+    font-size: var(--fs-sm);
   }
   /* Movies | TV shows: two buttons, the folder's type pressed. */
   .seg {
@@ -407,7 +407,7 @@
     min-height: 2rem;
     padding: var(--space-0200) var(--space-0900);
     font: inherit;
-    font-size: var(--fs-sm-2);
+    font-size: var(--fs-sm);
     color: var(--text-muted);
     background: none;
     border: 0;
@@ -474,7 +474,7 @@
     gap: var(--space-0150);
   }
   .forget .muted {
-    font-size: var(--fs-xs-3);
+    font-size: var(--fs-sm);
   }
   .wait {
     margin: var(--space-0750) 0 0;

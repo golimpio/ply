@@ -411,11 +411,11 @@
     margin: 0;
   }
   .small {
-    font-size: var(--fs-xs-3);
+    font-size: var(--fs-sm);
   }
   .err {
     color: var(--danger);
-    font-size: var(--fs-xs-3);
+    font-size: var(--fs-sm);
   }
 
   /* ---- header: title, and the queue's switch */
@@ -502,11 +502,11 @@
   }
   .lane .name {
     font-weight: var(--fw-semibold-2);
-    font-size: var(--fs-md-2);
+    font-size: var(--fs-md);
   }
   .lane .state {
     color: var(--text-muted);
-    font-size: var(--fs-xs-3);
+    font-size: var(--fs-sm);
   }
   .lane.idle .name {
     color: var(--text-muted);
@@ -571,7 +571,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-0200) var(--space-0900);
-    font-size: var(--fs-xs-3);
+    font-size: var(--fs-sm);
   }
   .retry {
     color: var(--warn);
@@ -591,7 +591,7 @@
   .btn.sm {
     min-height: 2rem;
     padding: var(--space-0250) var(--space-0850);
-    font-size: var(--fs-xs-3);
+    font-size: var(--fs-sm);
     gap: var(--space-0350);
   }
   .btn.ghost {
@@ -612,7 +612,7 @@
   }
   .empty-note {
     padding: var(--space-0900) var(--space-1100);
-    font-size: var(--fs-sm-4);
+    font-size: var(--fs-md);
   }
   .panel.empty {
     display: grid;
@@ -635,7 +635,7 @@
     padding-top: var(--space-0050);
   }
   .elapsed {
-    font-size: var(--fs-xs-3);
+    font-size: var(--fs-sm);
     color: var(--text-muted);
   }
   .hold {
@@ -644,7 +644,7 @@
     justify-self: start;
     gap: var(--space-0400);
     padding: var(--space-0150) var(--space-0600) var(--space-0150) var(--space-0450);
-    font-size: var(--fs-xs-3);
+    font-size: var(--fs-sm);
     font-weight: var(--fw-medium-2);
     color: var(--warn);
     background: color-mix(in oklab, var(--warn) 12%, transparent);
@@ -767,7 +767,7 @@
     color: var(--text-muted);
   }
   .reason {
-    font-size: var(--fs-xs-3);
+    font-size: var(--fs-sm);
     color: var(--danger);
     overflow-wrap: anywhere;
   }
@@ -775,7 +775,7 @@
     flex: none;
     display: grid;
     justify-items: end;
-    font-size: var(--fs-xs-2);
+    font-size: var(--fs-sm);
     line-height: var(--lh-compact);
   }
   .took {
@@ -791,7 +791,7 @@
     justify-self: start;
   }
   .confirm-q {
-    font-size: var(--fs-xs-3);
+    font-size: var(--fs-sm);
     color: var(--text-muted);
   }
 

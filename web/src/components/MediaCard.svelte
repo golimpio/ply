@@ -9,8 +9,10 @@
 </script>
 
 <script lang="ts">
+  import { prefetch } from '../lib/details.svelte';
   import { posterImg, wideImg, type Img } from '../lib/meta';
   import { morph } from '../lib/nav';
+  import { parseRoute } from '../lib/router.svelte';
   import { progressOf } from '../lib/ui-types';
   import { itemBadge, type WatchBadge as Watch } from '../lib/watched';
   import Badges from './Badges.svelte';
@@ -62,11 +64,20 @@
   const progress = $derived(item ? progressOf(item) : 0);
   const parts = $derived((Array.isArray(sub) ? sub : [sub]).filter((p) => p !== '' && p != null));
   const picture = $derived(img !== undefined ? img : shape === 'poster' ? posterImg(item) : wideImg(item));
+
+  // A pointer on the card, or a finger down, is a visit on its way: ask for an item page's detail
+  // now, so it paints at once on a slow share.
+  function warm() {
+    const r = parseRoute(href);
+    if (r.name === 'item' || r.name === 'play') prefetch(r.id);
+  }
 </script>
 
 <a
   class="card {shape}"
   {href}
+  onpointerenter={warm}
+  ontouchstart={warm}
   onclick={(e) => {
     if (onclick) {
       e.preventDefault();
@@ -160,7 +171,7 @@
     border-radius: var(--radius-pill);
     background: var(--accent);
     color: var(--on-accent);
-    font-size: var(--fs-2xs-2);
+    font-size: var(--fs-xs);
     font-weight: var(--fw-bold);
   }
   .progress {

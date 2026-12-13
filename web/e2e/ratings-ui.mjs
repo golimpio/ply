@@ -411,13 +411,19 @@ const scenarios = {
     await sleep(100);
     let t = await cardTitles(page);
     check('movies by rating: score100, best first, none last', JSON.stringify(t) === JSON.stringify(['Brazil', 'Heat', 'Cube', 'Alien', 'Dune']), JSON.stringify(t));
-    await page.locator('[role="radiogroup"][aria-label="Minimum rating"] a', { hasText: '70+' }).click();
+    // The minimum rating lives in the Filters menu (LibraryControls).
+    const filters = page.locator('button[aria-haspopup="menu"]');
+    await filters.click();
+    await page.locator('[role^="menuitem"]', { hasText: '70+' }).click();
     await page.waitForFunction(() => location.hash.includes('min=70'));
     await sleep(100);
     t = await cardTitles(page);
     check('70+: only what reaches 70, no unrated', JSON.stringify(t) === JSON.stringify(['Brazil', 'Heat', 'Cube']), JSON.stringify(t));
     check('the URL keeps both', page.url().endsWith('#/movies?sort=rating&min=70'), page.url());
-    check('70+ is the chosen one', (await page.locator('[aria-label="Minimum rating"] [aria-checked="true"]').allTextContents()).join() === '70+');
+    check('the Filters button counts it', (await filters.getAttribute('aria-label')) === 'Filters, 1 active');
+    await filters.click();
+    check('70+ is the chosen one', (await page.locator('[role^="menuitem"][aria-checked="true"]').allTextContents()).map((s) => s.trim()).join() === '70+');
+    await page.keyboard.press('Escape');
     await page.reload();
     await page.locator('.grid .card').nth(2).waitFor();
     t = await cardTitles(page);

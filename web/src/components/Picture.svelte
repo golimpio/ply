@@ -4,7 +4,8 @@
   import Tile from './Tile.svelte';
 
   // An image in a fixed-ratio frame that fades in once loaded, with the
-  // generated title tile standing in when there is none or it fails.
+  // generated title tile standing in when there is none or it fails, and
+  // under it while it loads (a slow NAS never leaves a blank slab).
   // `priority` (a virtual grid's): high loads at once, before the rest; low
   // lazily, after it. `eager` is high. `hold` (a virtual grid's new row): not
   // asked for yet; once released it loads, and a later hold changes nothing.
@@ -72,6 +73,7 @@
   {#if !img?.src || failed}
     <Tile title={label} {ratio} />
   {:else}
+    <div class="under" class:gone={loaded}><Tile title={label} {ratio} /></div>
     <img
       bind:this={el}
       src={asked ? img.src : undefined}
@@ -100,7 +102,19 @@
     border-radius: inherit;
     background: var(--surface-raised);
   }
+  /* Hidden once the image has faded in over it, not before: no blank frame between the two. */
+  .under {
+    position: absolute;
+    inset: 0;
+  }
+  .under.gone {
+    visibility: hidden;
+    /* After the fade; a new address shows it again at once (the base rule has no delay). */
+    transition-property: visibility;
+    transition-delay: var(--motion-image);
+  }
   img {
+    position: relative; /* over the tile */
     width: 100%;
     height: 100%;
     opacity: 0;

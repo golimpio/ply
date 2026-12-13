@@ -180,7 +180,7 @@
   .where input {
     flex: 1;
     min-width: 0;
-    font-size: var(--fs-sm-4);
+    font-size: var(--fs-md);
   }
   .crumbs {
     display: flex;
@@ -190,7 +190,7 @@
   .btn.small {
     min-height: 2rem;
     padding: var(--space-0250) var(--space-0700);
-    font-size: var(--fs-xs-3);
+    font-size: var(--fs-sm);
   }
   .btn.small :global(svg) {
     width: 1rem;
@@ -237,7 +237,7 @@
     min-height: 2.4rem;
     padding: var(--space-0350) var(--space-0700);
     font: inherit;
-    font-size: var(--fs-md-2);
+    font-size: var(--fs-md);
     text-align: left;
     color: var(--text);
     background: none;
@@ -299,7 +299,7 @@
     gap: var(--space-0150);
   }
   .kind .muted {
-    font-size: var(--fs-xs-3);
+    font-size: var(--fs-sm);
   }
   .error {
     margin: var(--space-0750) 0 0;

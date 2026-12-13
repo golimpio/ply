@@ -19,7 +19,7 @@
     subtitleFormatLabel,
     trackFlags,
   } from '../lib/format';
-  import { detail as loadDetail } from '../lib/details.svelte';
+  import { detail as loadDetail, prefetch as prefetchDetail } from '../lib/details.svelte';
   import { ensureLibrary, episodesOf, findItem, markWatched, versionsOf, type LibraryRow } from '../lib/library.svelte';
   import { CREDIT_LINES, crewWith, logoSrc, ratingLabel, runtimeLabel, titleCollections, versionLabel, yearOf } from '../lib/meta';
   import { titleRatings } from '../lib/ratings';
@@ -138,6 +138,11 @@
     const eps = [...episodesOf(item.show)].sort((a, b) => (a.season ?? 0) - (b.season ?? 0) || (a.episode ?? 0) - (b.episode ?? 0));
     const i = eps.findIndex((e) => e.id === item.id);
     return { prev: i > 0 ? eps[i - 1] : undefined, next: i >= 0 ? eps[i + 1] : undefined };
+  });
+  // The next episode is the likeliest next page: once this one's detail is in, warm its.
+  $effect(() => {
+    const next = siblings.next?.id;
+    if (fresh?.id === id && next !== undefined) prefetchDetail(next);
   });
 
   const title = $derived(item ? (isEpisode ? ep?.name || item.episodeTitle || `Episode ${item.episode ?? ''}`.trim() : meta?.title || item.title) : '');
@@ -836,7 +841,7 @@
     max-width: 62ch;
     margin: 0;
     color: var(--text-muted);
-    font-size: var(--fs-sm-3);
+    font-size: var(--fs-sm);
     line-height: var(--lh-body-2);
   }
   .file-block > p {
@@ -850,13 +855,13 @@
   }
   .source {
     margin: 0;
-    font-size: var(--fs-sm-3);
+    font-size: var(--fs-sm);
   }
   .reasons {
     margin: 0;
     padding-left: var(--space-1200);
     color: var(--text-muted);
-    font-size: var(--fs-sm-3);
+    font-size: var(--fs-sm);
     line-height: var(--lh-body-2);
   }
   .reasons li + li {

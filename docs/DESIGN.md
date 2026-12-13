@@ -711,11 +711,14 @@ Svelte 5 (runes) + Vite + TypeScript, hls.js. No UI framework; small hand-writte
     `--rating-*`, `--scrim-*`, `--shadow-*`/`--ring-*`, `--radius-*`, `--motion-*`/`--ease*`, `--z-*`. Components use
     these. The names from before (`--bg`, `--bg-2`, `--bg-3`, `--muted`, `--font-sans`) are kept as aliases.
 - **Fonts**: `--font-text` (body), `--font-display` (headings, the brand) and `--font-mono` (`code`); all three are
-  the system stack today. **Type scale**: `--fs-3xs` ... `--fs-4xl` (a `-2`/`-3` step sits just above its name, e.g.
-  `--fs-xs-3` = 0.85rem), fluid `--fs-lede`, `--fs-h1`, `--fs-display`, `--fs-tile`, relative `--fs-rel-*`, and the
-  root size `--fs-root`; line heights `--lh-*`, weights `--fw-*`, tracking `--tracking-*`. The positional names
-  (`--fs-xs-3`, `--fs-sm-4`...) are interim: they go once the merge candidates below are decided, and the scale is
-  named again from what is left. `--space-*` and the old names stay.
+  the system stack today. **Type scale**: eleven steps, each larger than the last: `--fs-2xs` 0.72rem (tab bar, badges),
+  `--fs-xs` 0.8 (mono kickers, table heads), `--fs-sm` 0.875 (the most used small size: notes, specs, controls),
+  `--fs-md` 0.95 (rows, path fields), `--fs-base` 1, `--fs-lg` 1.05 (overviews), `--fs-xl` 1.15, `--fs-2xl` 1.3,
+  `--fs-3xl` 1.45 (rail titles), `--fs-4xl` 1.85 (`h2`) and `--fs-5xl` 2.2 (the jump letter); fluid `--fs-lede`,
+  `--fs-h1`, `--fs-display`, `--fs-subtitle`, `--fs-tile`, relative `--fs-rel-*`, and the root size `--fs-root`; line
+  heights `--lh-*`, weights `--fw-*`, tracking `--tracking-*`. The 24 interim positional steps (`--fs-xs-3`,
+  `--fs-sm-4`...) were merged into these on 2026-12-14 (WP8, with before/after shots); `tokens.test.ts` keeps the
+  scale in order and positional names out. `--space-*` and the old names stay.
 - **Swapping the theme or the fonts** is an edit of tokens.css alone: change the primitives, or point the semantic
   tokens at others; change `--font-*`. `index.html` and `public/manifest.json` repeat the room colour (`#0c0c0b`, Cinema Dark) as
   `theme-color` (switched dynamically to `#f6f4ef`, Warm Paper, when the light theme is toggled): they can't read CSS, so change them with it.
@@ -745,12 +748,7 @@ Svelte 5 (runes) + Vite + TypeScript, hls.js. No UI framework; small hand-writte
   reduced (pixels can't show motion), and `.glass.txt`, its computed `backdrop-filter` (Chrome's blur is not
   repeatable, so the pictures are taken without it; `PLY_VISUAL_BLUR=1` keeps it, to look at).
 - **Merge candidates** (kept apart so the token layer changed nothing; merging is a design decision, to be shown
-  with before/after shots): font sizes 0.7/0.72rem (`--fs-3xs` TabBar, Settings tiles / `--fs-2xs` badges),
-  0.75/0.78/0.8rem (`--fs-2xs-2` kbd, card notes / `--fs-2xs-3` folder tag / `--fs-xs`), 0.82/0.85/0.875/0.88/0.9rem
-  (`--fs-xs-2` PersonCard role, Activity times / `--fs-xs-3`, the most used small size / `--fs-sm` / `--fs-sm-2`
-  folder type buttons / `--fs-sm-3`), 0.92/0.925/0.95rem (`--fs-sm-4` path field, PersonCard name / `--fs-md` TVDB
-  labels / `--fs-md-2` folder rows, Activity lanes), 1.05/1.08rem (`--fs-lg` / `--fs-lg-2` overviews), 1.15/1.2rem
-  and the two `--fs-lede` clamps (Item tagline / Collection overview); radii 4/5px (`--radius-sm` / `--radius-kbd`,
+  with before/after shots; the font sizes are merged, see the type scale above): radii 4/5px (`--radius-sm` / `--radius-kbd`,
   the header's kbd) and 6/8px (`--radius-item` menus, palette thumbs / `--radius-row` folder rows, token field);
   weights 500/550 and 600/650; line heights 1.25/1.3 and 1.45/1.5/1.55; the floating surfaces 0.92/0.94/0.95/0.96
   (`--surface-palette`/`-dialog`/`-popover`/`-menu`) with blurs 24/20/16px and shadows `--shadow-menu`/`-popover`;

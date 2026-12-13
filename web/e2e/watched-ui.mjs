@@ -326,7 +326,8 @@ const scenarios = {
     check('a card per season, the specials last', JSON.stringify(cards.map((c) => c.name)) === JSON.stringify(['Season 1', 'Season 2', 'Season 3', 'Season 4', 'Season 5', 'Season 6', 'Specials']), cards.map((c) => c.name).join());
     check('each says its episodes', cards[0].count === '3 episodes' && cards[6].count === '2 episodes', `${cards[0].count} / ${cards[6].count}`);
     check('a season with a poster shows its own', cards[1].src.includes('season2') && cards[1].over === null, cards[1].src);
-    check('a season with none has the show’s poster, its name over it', cards[2].src.includes('/show.svg') && cards[2].over === 'Season 3', `${cards[2].src} ${cards[2].over}`);
+    // Every such card wears the same poster: its number (S03) tells them apart (WP8).
+    check('a season with none has the show’s poster, its number and name over it', cards[2].src.includes('/show.svg') && cards[2].over === 'S03Season 3', `${cards[2].src} ${cards[2].over}`);
     const srcset = await tabs(page).nth(1).locator('img').getAttribute('srcset');
     const sizes = await tabs(page).nth(1).locator('img').getAttribute('sizes');
     check('a poster comes in sizes, for the width of a card', /w185\/season2\.svg 185w/.test(srcset ?? '') && /w342/.test(srcset ?? '') && sizes === '(max-width: 600px) 7rem, 8.5rem', `${srcset} | ${sizes}`);

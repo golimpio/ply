@@ -926,7 +926,7 @@
   }
   .time {
     margin-left: calc(var(--space-0500) + var(--volume-w));
-    font-size: var(--fs-sm-3);
+    font-size: var(--fs-sm);
     transform: translateX(calc(-1 * var(--volume-w)));
     transition: transform var(--motion-toggle) var(--ease);
   }
@@ -951,7 +951,7 @@
     width: 100%;
     padding: var(--space-0550) var(--space-0800) var(--space-0550) var(--space-2000);
     font: inherit;
-    font-size: var(--fs-sm-3);
+    font-size: var(--fs-sm);
     text-align: left;
     color: var(--text);
     background: none;

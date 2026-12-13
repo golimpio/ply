@@ -69,7 +69,7 @@ h1 {
   letter-spacing: var(--tracking-display);
 }
 h2 {
-  font-size: var(--fs-3xl-2);
+  font-size: var(--fs-4xl);
   font-weight: var(--fw-regular);
   line-height: var(--lh-tight);
   letter-spacing: var(--tracking-tight);
@@ -90,7 +90,7 @@ code {
   align-items: center;
   gap: var(--space-0650);
   font-family: var(--font-mono);
-  font-size: var(--fs-2xs-2);
+  font-size: var(--fs-xs);
   text-transform: uppercase;
   letter-spacing: var(--tracking-widest);
   color: var(--text-muted);
@@ -376,7 +376,7 @@ code {
   min-height: var(--target-min);
   padding: var(--space-0300) var(--space-0900);
   font: inherit;
-  font-size: var(--fs-sm-3);
+  font-size: var(--fs-sm);
   color: var(--text-muted);
   background: transparent;
   border: 1px solid var(--line);
@@ -464,7 +464,7 @@ code {
   font-weight: var(--fw-regular);
 }
 .key-card .key-field .hint {
-  font-size: var(--fs-xs-3);
+  font-size: var(--fs-sm);
 }
 .key-card .key-buttons {
   order: 1;
@@ -479,7 +479,7 @@ code {
 .key-card .key-notice {
   padding-top: var(--space-1100);
   border-top: 1px solid var(--line);
-  font-size: var(--fs-xs-3);
+  font-size: var(--fs-sm);
 }
 /* Text fields and selects. A .text-field's border lights up on focus; a .settings-input also gets
    the focus ring. Components override the size where theirs differs. */
@@ -629,7 +629,7 @@ select.settings-input option {
 .title-overview {
   margin: 0;
   max-width: 65ch;
-  font-size: var(--fs-lg-2);
+  font-size: var(--fs-lg);
   line-height: var(--lh-relaxed);
 }
 /* Genres, as chips. */
@@ -669,7 +669,7 @@ select.settings-input option {
 }
 .credits dd {
   margin: 0;
-  font-size: var(--fs-sm-3);
+  font-size: var(--fs-sm);
   color: var(--text);
   line-height: var(--lh-snug);
 }
@@ -722,7 +722,7 @@ select.settings-input option {
   display: grid;
   gap: var(--space-0450);
   margin: var(--space-0250) 0 var(--space-0500);
-  font-size: var(--fs-sm-3);
+  font-size: var(--fs-sm);
   line-height: var(--lh-snug);
 }
 .spec-row {
@@ -733,7 +733,7 @@ select.settings-input option {
 }
 .spec-label {
   color: var(--text-muted);
-  font-size: var(--fs-sm-3);
+  font-size: var(--fs-sm);
   font-weight: var(--fw-regular);
 }
 .spec-label-btn {
@@ -815,13 +815,13 @@ select.settings-input option {
 }
 .callout-kicker {
   font-family: var(--font-mono);
-  font-size: var(--fs-2xs-2);
+  font-size: var(--fs-xs);
   letter-spacing: var(--tracking-widest);
   text-transform: uppercase;
   color: var(--text-faint);
 }
 .callout-name {
-  font-size: var(--fs-sm-3);
+  font-size: var(--fs-sm);
   font-weight: var(--fw-semibold);
   color: var(--text);
 }
@@ -925,7 +925,7 @@ a.score-chip:hover {
 .table {
   width: 100%;
   border-collapse: collapse;
-  font-size: var(--fs-sm-3);
+  font-size: var(--fs-sm);
 }
 .table th,
 .table td {
@@ -940,7 +940,7 @@ a.score-chip:hover {
 .table th {
   color: var(--text-muted);
   font-family: var(--font-mono);
-  font-size: var(--fs-2xs-2);
+  font-size: var(--fs-xs);
   font-weight: var(--fw-regular);
   letter-spacing: var(--tracking-wider);
   text-transform: uppercase;
