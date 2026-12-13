@@ -207,8 +207,8 @@ Add `--target-min: 2.75rem` (44 px) and use it for shared buttons and chips, nar
   MPL-2.0, approved by the owner) and the contrast fixes it found, Warm Paper shots in `e2e/visual.mjs`, and the settings tab row centred
   again once the web fonts are in. Open: the server's own sentences still say "show" (Settings → Details reads
   "Shows: TVDB" from `internal/metadata`; task titles "…movie and show details" and the schedule warning in
-  `cmd/ply`), a Go change with its tests and `M8-TVDB.md`. The library grid's resize re-anchor lands a row off since
-  `0249fd5` (`e2e/library-ui.mjs`, "a resize keeps the place"); not WP9's.
+  `cmd/ply`), a Go change with its tests and `M8-TVDB.md`. The library grid's resize re-anchor, a row off since `0249fd5`, is
+  fixed in `bcc5fcb`.
 
 ## 5. Review and verification
 
