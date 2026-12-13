@@ -35,49 +35,22 @@ nonisolated final class SearchHeaderLayoutTests: XCTestCase {
     /// A window on the app's own scene, so every measurement is in the same coordinates the screen uses.
     @MainActor
     private func window<V: View>(_ view: V) throws -> UIWindow {
-        let scene = try XCTUnwrap(
-            UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
-        )
-        let window = UIWindow(windowScene: scene)
-        window.rootViewController = UIHostingController(rootView: view.preferredColorScheme(.dark))
-        window.makeKeyAndVisible()
-        return window
+        try TestHosting.host(UIHostingController(rootView: view.preferredColorScheme(.dark)))
     }
 
     /// Waits for the page to finish loading and settle, so nothing moves under the measurement.
     @MainActor
     private func settle(_ window: UIWindow, until ready: () -> Bool, timeout: TimeInterval = 3) {
-        let deadline = Date().addingTimeInterval(timeout)
-        var satisfied = false
-        while Date() < deadline {
+        if TestHosting.settle(window, timeout: timeout, until: ready) {
+            TestHosting.spin(0.25)
             window.layoutIfNeeded()
-            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
-            if !satisfied, ready() {
-                RunLoop.current.run(until: Date().addingTimeInterval(0.25))
-                window.layoutIfNeeded()
-                satisfied = true
-            }
-            if satisfied { break }
         }
     }
 
     @MainActor
     private func searchEnvironment() throws -> (Connection, AppModel, PlaybackScene) {
-        let info = try JSONDecoder().decode(
-            ServerInfo.self,
-            from: Data(#"{"id":"1","name":"Test","version":"1","authRequired":false,"api":1,"apiMin":1}"#.utf8)
-        )
-        let base = URL(string: "http://127.0.0.1:1")!
-        let device = DeviceContext(
-            id: "test-device-search-header",
-            registration: DeviceRegistration(name: "Test", kind: "ios", app: "ply", version: "1"),
-            nextAttempt: { 1 }
-        )
-        return (
-            Connection(base: base, info: info, api: APIClient(base: base, token: nil, device: device)),
-            AppModel(),
-            PlaybackScene(presenter: PlayerPresenter())
-        )
+        let connection = try TestServer.connection("test-device-search-header")
+        return (connection, AppModel(), PlaybackScene(presenter: PlayerPresenter()))
     }
 
     /// The Search tab with the given recent searches already recorded, as it looks with a server.
@@ -116,34 +89,7 @@ nonisolated final class SearchHeaderLayoutTests: XCTestCase {
         defer { closeSearchTab(window) }
 
         settle(window) { recent.isEmpty || collected["recentHeaderText"] != nil }
-        let renderer = UIGraphicsImageRenderer(bounds: window.bounds)
-        let image = renderer.image { _ in
-            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
-        }
-        return (image, collected)
-    }
-
-    /// The render's pixels, top row first, with the scale from points to pixels.
-    @MainActor
-    private func rasterise(_ image: UIImage) throws -> (pixels: [UInt8], width: Int, height: Int, scale: CGFloat) {
-        let cgImage = try XCTUnwrap(image.cgImage)
-        let width = cgImage.width
-        let height = cgImage.height
-
-        var pixels = [UInt8](repeating: 0, count: width * height * 4)
-        let context = try XCTUnwrap(CGContext(
-            data: &pixels,
-            width: width,
-            height: height,
-            bitsPerComponent: 8,
-            bytesPerRow: width * 4,
-            space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ))
-        // A CGImage drawn into a bitmap lands top row first, which is the order this returns.
-        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
-
-        return (pixels, width, height, CGFloat(width) / image.size.width)
+        return (TestHosting.snapshot(window), collected)
     }
 
     /// The bands of visible ink that cross `columns`, in points from the top of the render.
@@ -152,27 +98,25 @@ nonisolated final class SearchHeaderLayoutTests: XCTestCase {
     /// different leading, so equal box gaps are not equal visible gaps.
     @MainActor
     private func inkBands(in image: UIImage, columns: Range<CGFloat>, threshold: UInt8 = 40) throws -> [ClosedRange<CGFloat>] {
-        let (pixels, width, height, scale) = try rasterise(image)
-        let first = Int(columns.lowerBound * scale)
-        let last = min(width, Int(columns.upperBound * scale))
+        let raster = try Raster(image)
+        let first = Int(columns.lowerBound * raster.scale)
+        let last = min(raster.width, Int(columns.upperBound * raster.scale))
         var bands: [ClosedRange<CGFloat>] = []
         var start: Int?
-        for y in 0..<height {
+        for y in 0..<raster.height {
             var lit = false
             for x in first..<last where !lit {
-                let index = (y * width + x) * 4
-                lit = pixels[index] > threshold
-                    || pixels[index + 1] > threshold
-                    || pixels[index + 2] > threshold
+                let (r, g, b) = raster.rgb(x: x, y: y)
+                lit = r > threshold || g > threshold || b > threshold
             }
             if lit, start == nil { start = y }
             if !lit, let began = start {
-                bands.append(CGFloat(began) / scale ... CGFloat(y - 1) / scale)
+                bands.append(CGFloat(began) / raster.scale ... CGFloat(y - 1) / raster.scale)
                 start = nil
             }
         }
         if let began = start {
-            bands.append(CGFloat(began) / scale ... CGFloat(height - 1) / scale)
+            bands.append(CGFloat(began) / raster.scale ... CGFloat(raster.height - 1) / raster.scale)
         }
         return bands
     }
@@ -185,22 +129,22 @@ nonisolated final class SearchHeaderLayoutTests: XCTestCase {
         columns: Range<CGFloat>,
         threshold: UInt8 = 40
     ) throws -> CGFloat {
-        let (pixels, width, height, scale) = try rasterise(image)
-        let first = Int(columns.lowerBound * scale)
-        let last = min(width, Int(columns.upperBound * scale))
-        let top = max(0, Int(band.lowerBound * scale))
-        let bottom = min(height - 1, Int(band.upperBound * scale))
+        let raster = try Raster(image)
+        let first = Int(columns.lowerBound * raster.scale)
+        let last = min(raster.width, Int(columns.upperBound * raster.scale))
+        let top = max(0, Int(band.lowerBound * raster.scale))
+        let bottom = min(raster.height - 1, Int(band.upperBound * raster.scale))
 
         var rightmost = first
         for y in top...bottom {
             for x in first..<last {
-                let index = (y * width + x) * 4
-                if pixels[index] > threshold || pixels[index + 1] > threshold || pixels[index + 2] > threshold {
+                let (r, g, b) = raster.rgb(x: x, y: y)
+                if r > threshold || g > threshold || b > threshold {
                     rightmost = max(rightmost, x)
                 }
             }
         }
-        return CGFloat(rightmost) / scale
+        return CGFloat(rightmost) / raster.scale
     }
 
     /// The Search page's logo must sit exactly where `plyMainPageLogo` puts it on every main page.
@@ -228,7 +172,7 @@ nonisolated final class SearchHeaderLayoutTests: XCTestCase {
     /// header gap above its rows, so titles never crowd the results around them.
     @MainActor
     func testSearchResultGroupsUseTheShelfRhythm() async throws {
-        let (environment, model, playback) = try searchEnvironment()
+        let (_, model, playback) = try searchEnvironment()
         EmptyListURLProtocol.routes = [
             "/api/items": Data(#"[{"id":1,"kind":"movie","title":"Dune","year":2021,"durationSec":9300},{"id":2,"kind":"movie","title":"Dune: Part Two","year":2024,"durationSec":9960}]"#.utf8),
             "/api/shows": Data(#"[{"show":"Dune: Prophecy","episodeCount":6}]"#.utf8)
@@ -237,20 +181,7 @@ nonisolated final class SearchHeaderLayoutTests: XCTestCase {
         // The stub answers this connection's own session only, not every request in the test process.
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [EmptyListURLProtocol.self]
-        let connection = Connection(
-            base: environment.base,
-            info: environment.info,
-            api: APIClient(
-                base: environment.base,
-                token: nil,
-                device: DeviceContext(
-                    id: "test-device-search-rhythm",
-                    registration: DeviceRegistration(name: "Test", kind: "ios", app: "ply", version: "1"),
-                    nextAttempt: { 1 }
-                ),
-                session: URLSession(configuration: config)
-            )
-        )
+        let connection = try TestServer.connection("test-device-search-rhythm", session: URLSession(configuration: config))
         await connection.library.reload()
         XCTAssertFalse(connection.library.movies.isEmpty, "Precondition: the library has films to find")
 
@@ -440,9 +371,7 @@ nonisolated final class SearchHeaderLayoutTests: XCTestCase {
     /// The width of the screen the hosted windows fill.
     @MainActor
     private func screenWidth() throws -> CGFloat {
-        try XCTUnwrap(
-            UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
-        ).screen.bounds.width
+        try TestHosting.scene().screen.bounds.width
     }
 
     /// The ply logo is at the same X and Y on every screen that draws it, the Search tab included: every

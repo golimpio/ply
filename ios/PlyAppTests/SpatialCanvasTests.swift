@@ -50,20 +50,7 @@ nonisolated final class SpatialCanvasTests: XCTestCase {
 
     func testExtractFromQuadrantsReadsCorrectOrientation() throws {
         let size = 40
-        let colorSpace = CGColorSpaceCreateDeviceRGB()
-        let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue
-        guard let ctx = CGContext(
-            data: nil,
-            width: size,
-            height: size,
-            bitsPerComponent: 8,
-            bytesPerRow: size * 4,
-            space: colorSpace,
-            bitmapInfo: bitmapInfo
-        ) else {
-            XCTFail("Could not create test CGContext")
-            return
-        }
+        let ctx = try Raster.context(width: size, height: size)
 
         // CoreGraphics origin (0,0) is bottom-left:
         // Top-left (y >= 20, x < 20): Red
@@ -234,12 +221,9 @@ nonisolated final class SpatialCanvasTests: XCTestCase {
     private func backdropBrightnessAtFarEdge(startingTiny: Bool) async throws -> UInt8 {
         let red = PaletteColor(r: 0.9, g: 0.05, b: 0.05)
         let palette = PosterPalette(topLeft: red, topRight: red, bottomLeft: red, bottomRight: red, center: red)
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
-        defer { window.isHidden = true }
         let root = UIViewController()
-        window.rootViewController = root
-        window.makeKeyAndVisible()
+        let window = try TestHosting.host(root)
+        defer { window.isHidden = true }
 
         let host = UIHostingController(rootView: LivingMeshBackdrop(palette: palette))
         root.addChild(host)
@@ -252,36 +236,20 @@ nonisolated final class SpatialCanvasTests: XCTestCase {
 
         let format = UIGraphicsImageRendererFormat()
         format.preferredRange = .standard
-        let snap = UIGraphicsImageRenderer(bounds: host.view.bounds, format: format).image { _ in
-            host.view.drawHierarchy(in: host.view.bounds, afterScreenUpdates: true)
-        }
+        let snap = TestHosting.snapshot(host.view, format: format)
         let cg = try XCTUnwrap(snap.cgImage)
         XCTAssertEqual(cg.width, Int(root.view.bounds.width * snap.scale), "Precondition: the backdrop has the window's size")
-        // The pixel, redrawn into a context whose byte order is known (RGBA), so the snapshot's own format doesn't matter.
+        // The pixel, read in a bitmap context whose byte order is known (RGBA), so the snapshot's own format doesn't matter.
         let pixel = try XCTUnwrap(cg.cropping(to: CGRect(x: Int(Double(cg.width - 1) * 0.95), y: cg.height / 2, width: 1, height: 1)))
-        var rgba = [UInt8](repeating: 0, count: 4)
-        let context = try XCTUnwrap(CGContext(data: &rgba, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
-                                              space: CGColorSpaceCreateDeviceRGB(),
-                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        context.draw(pixel, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        let (r, g, b) = try Raster(pixel).rgb(x: 0, y: 0)
         // The red mesh is bright; the base under it is near black.
-        return rgba[0...2].max() ?? 0
+        return max(r, max(g, b))
     }
 
     #if os(iOS)
     @MainActor
     func testFilmEpisodeAndShowDetailHeroExtendToTopEdgeInsideNavigationController() async throws {
-        let serverInfo = try JSONDecoder().decode(
-            ServerInfo.self,
-            from: Data(#"{"id":"1","name":"Test","version":"1","authRequired":false,"api":1,"apiMin":1}"#.utf8)
-        )
-        let base = URL(string: "http://127.0.0.1:1")!
-        let device = DeviceContext(
-            id: "test-device-1",
-            registration: DeviceRegistration(name: "Test", kind: "ios", app: "ply", version: "1"),
-            nextAttempt: { 1 }
-        )
-        let connection = Connection(base: base, info: serverInfo, api: APIClient(base: base, token: nil, device: device))
+        let connection = try TestServer.connection("test-device-1")
         let model = AppModel()
         let playbackScene = PlaybackScene(presenter: PlayerPresenter())
 
@@ -317,8 +285,7 @@ nonisolated final class SpatialCanvasTests: XCTestCase {
             ("Collection", AnyView(CollectionView(id: collection.id, name: collection.name, seedCollection: collection)))
         ]
 
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
+        let window = try TestHosting.window()
         defer { window.isHidden = true }
 
         for entry in cases {
@@ -334,8 +301,7 @@ nonisolated final class SpatialCanvasTests: XCTestCase {
                     .environment(model)
                     .environment(playbackScene)
             )
-            window.rootViewController = nav
-            window.makeKeyAndVisible()
+            TestHosting.show(nav, in: window)
             nav.pushViewController(detailVC, animated: false)
 
             for _ in 0..<100 where observedMinY == nil {
@@ -353,17 +319,12 @@ nonisolated final class SpatialCanvasTests: XCTestCase {
             // Rendered pixels inside the top safe area (well above navBar.maxY) must not be clipped to black (#000).
             if entry.name != "Series" {
                 window.layoutIfNeeded()
-                let snap = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
-                    window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
-                }
-                if let cg = snap.cgImage,
-                   let data = cg.dataProvider?.data,
-                   let ptr = CFDataGetBytePtr(data) {
-                    let bytesPerPixel = cg.bitsPerPixel / 8
+                let snap = TestHosting.snapshot(window)
+                if let cg = snap.cgImage {
                     let sampleX = Int(Double(cg.width) * 0.5)
                     let sampleY = min(Int(10.0 * snap.scale), cg.height - 1)
-                    let offset = sampleY * cg.bytesPerRow + sampleX * bytesPerPixel
-                    let maxChannel = max(ptr[offset], max(ptr[offset + 1], ptr[offset + 2]))
+                    let (r, g, b) = try Raster(cg).rgb(x: sampleX, y: sampleY)
+                    let maxChannel = max(r, max(g, b))
                     XCTAssertGreaterThan(maxChannel, 8, "\(entry.name): top safe-area pixels at y=10pt were clipped black")
                 }
             }
