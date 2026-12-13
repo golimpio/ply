@@ -34,30 +34,12 @@ nonisolated final class PlyLogoTests: XCTestCase {
         renderer.scale = 1
         let cgImage = try XCTUnwrap(renderer.cgImage)
 
-        let width = cgImage.width
-        let height = cgImage.height
-        XCTAssertGreaterThan(width, 60)
-        XCTAssertGreaterThan(height, 40)
+        XCTAssertGreaterThan(cgImage.width, 60)
+        XCTAssertGreaterThan(cgImage.height, 40)
 
-        var bytes = [UInt8](repeating: 0, count: width * height * 4)
-        let ctx = try XCTUnwrap(CGContext(
-            data: &bytes,
-            width: width,
-            height: height,
-            bitsPerComponent: 8,
-            bytesPerRow: width * 4,
-            space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ))
-        ctx.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
-
-        var whitePixels = 0
-        var orangePixels = 0
-        for i in stride(from: 0, to: bytes.count, by: 4) {
-            let r = bytes[i], g = bytes[i + 1], b = bytes[i + 2]
-            if r > 220 && g > 220 && b > 220 { whitePixels += 1 }
-            if r > 200 && g > 80 && g < 180 && b < 80 { orangePixels += 1 }
-        }
+        let raster = try Raster(cgImage)
+        let whitePixels = raster.count { r, g, b in r > 220 && g > 220 && b > 220 }
+        let orangePixels = raster.count { r, g, b in r > 200 && g > 80 && g < 180 && b < 80 }
         XCTAssertGreaterThan(whitePixels, 100, "wordmark letters p, l, y should render in white")
         XCTAssertGreaterThan(orangePixels, 40, "play triangle inside p should render in amber-orange")
     }
@@ -72,23 +54,8 @@ nonisolated final class PlyLogoTests: XCTestCase {
         XCTAssertEqual(cgImage.width, 76)
         XCTAssertEqual(cgImage.height, 76)
 
-        var bytes = [UInt8](repeating: 0, count: cgImage.width * cgImage.height * 4)
-        let ctx = try XCTUnwrap(CGContext(
-            data: &bytes,
-            width: cgImage.width,
-            height: cgImage.height,
-            bitsPerComponent: 8,
-            bytesPerRow: cgImage.width * 4,
-            space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ))
-        ctx.draw(cgImage, in: CGRect(x: 0, y: 0, width: cgImage.width, height: cgImage.height))
-
-        var orangePixels = 0
-        for i in stride(from: 0, to: bytes.count, by: 4) {
-            let r = bytes[i], g = bytes[i + 1], b = bytes[i + 2]
-            if r > 180 && g > 70 && g < 185 && b < 90 { orangePixels += 1 }
-        }
+        let raster = try Raster(cgImage)
+        let orangePixels = raster.count { r, g, b in r > 180 && g > 70 && g < 185 && b < 90 }
         XCTAssertGreaterThan(orangePixels, 40, "hero play button triangle should render in amber-orange")
     }
 
@@ -130,37 +97,23 @@ nonisolated final class PlyLogoTests: XCTestCase {
     #if os(iOS)
     @MainActor
     func testPlyCloseToolbarPlacesCloseButtonOnTopRight() throws {
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
-        defer { window.isHidden = true }
         let host = UIHostingController(rootView: NavigationStack {
             Color.black
                 .navigationTitle("Trailer")
                 .plyInlineTitle()
                 .plyCloseToolbar(accessibilityLabel: "Close trailer") {}
         })
-        window.rootViewController = host
-        window.makeKeyAndVisible()
-
-        func findNavController(from vc: UIViewController) -> UINavigationController? {
-            if let nav = vc as? UINavigationController { return nav }
-            for child in vc.children {
-                if let nav = findNavController(from: child) { return nav }
-            }
-            return nil
-        }
+        let window = try TestHosting.host(host)
+        defer { window.isHidden = true }
 
         var trailingCount = 0
         var leadingCount = 0
-        let deadline = Date().addingTimeInterval(1.0)
-        while Date() < deadline {
-            window.layoutIfNeeded()
-            if let item = findNavController(from: host)?.topViewController?.navigationItem {
-                trailingCount = (item.rightBarButtonItems?.count ?? 0) + item.trailingItemGroups.flatMap(\.barButtonItems).count
-                leadingCount = (item.leftBarButtonItems?.count ?? 0) + item.leadingItemGroups.flatMap(\.barButtonItems).count
-                if trailingCount > 0 { break }
-            }
-            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        TestHosting.settle(window, timeout: 1, step: 0.05) {
+            guard let nav = host.firstInTree(UINavigationController.self),
+                  let item = nav.topViewController?.navigationItem else { return false }
+            trailingCount = (item.rightBarButtonItems?.count ?? 0) + item.trailingItemGroups.flatMap(\.barButtonItems).count
+            leadingCount = (item.leftBarButtonItems?.count ?? 0) + item.leadingItemGroups.flatMap(\.barButtonItems).count
+            return trailingCount > 0
         }
 
         XCTAssertGreaterThan(trailingCount, 0, "close toolbar item must be on the top-right")

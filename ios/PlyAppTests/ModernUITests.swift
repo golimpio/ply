@@ -55,6 +55,15 @@ nonisolated final class ModernUITests: XCTestCase {
         return try XCTUnwrap(img.pngData())
     }
 
+    /// How many pixels of the part of the navigation bar between the fractions `columns` of its width are
+    /// near-white: a title's or an icon's ink.
+    @MainActor
+    private static func brightPixels(in bar: UINavigationBar, window: UIWindow, columns: ClosedRange<Double>) -> Int {
+        let snap = TestHosting.snapshot(window, cropping: bar.convert(bar.bounds, to: window))
+        guard let cg = snap.cgImage, let raster = try? Raster(cg) else { return 0 }
+        return raster.count(columns: columns) { r, g, b in r > 180 && g > 180 && b > 180 }
+    }
+
     @MainActor
     func testImagePipelineCachesDecodedImagesAndCoalescesRequests() async throws {
         StubImageURLProtocol.imageData = try Self.makeTestPNGData()
@@ -146,17 +155,7 @@ nonisolated final class ModernUITests: XCTestCase {
     #if os(iOS)
     @MainActor
     func testMainTabsHostsNativeUITabBarControllerInDarkMode() async throws {
-        let serverInfo = try JSONDecoder().decode(
-            ServerInfo.self,
-            from: Data(#"{"id":"1","name":"Test","version":"1","authRequired":false,"api":1,"apiMin":1}"#.utf8)
-        )
-        let base = URL(string: "http://127.0.0.1:1")!
-        let device = DeviceContext(
-            id: "test-device-2",
-            registration: DeviceRegistration(name: "Test", kind: "ios", app: "ply", version: "1"),
-            nextAttempt: { 1 }
-        )
-        let connection = Connection(base: base, info: serverInfo, api: APIClient(base: base, token: nil, device: device))
+        let connection = try TestServer.connection("test-device-2")
         let model = AppModel()
         let playbackScene = PlaybackScene(presenter: PlayerPresenter())
 
@@ -171,8 +170,7 @@ nonisolated final class ModernUITests: XCTestCase {
             }
         }
 
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
+        let window = try TestHosting.window()
         defer { window.isHidden = true }
 
         let host = UIHostingController(
@@ -182,26 +180,14 @@ nonisolated final class ModernUITests: XCTestCase {
                 .environment(model)
                 .environment(playbackScene)
         )
-        window.rootViewController = host
-        window.makeKeyAndVisible()
-
-        func findTabBarController(from vc: UIViewController) -> UITabBarController? {
-            if let tab = vc as? UITabBarController { return tab }
-            for child in vc.children {
-                if let tab = findTabBarController(from: child) { return tab }
-            }
-            return nil
-        }
+        TestHosting.show(host, in: window)
 
         var tabBarController: UITabBarController?
-        for _ in 0..<100 {
-            window.layoutIfNeeded()
-            if let found = findTabBarController(from: host),
-               !found.tabs.isEmpty || !(found.viewControllers ?? []).isEmpty {
-                tabBarController = found
-                break
-            }
-            try await Task.sleep(for: .milliseconds(20))
+        try await TestHosting.poll(window, attempts: 100, every: .milliseconds(20)) {
+            guard let found = host.firstInTree(UITabBarController.self),
+                  !found.tabs.isEmpty || !(found.viewControllers ?? []).isEmpty else { return false }
+            tabBarController = found
+            return true
         }
 
         let tabVC = try XCTUnwrap(tabBarController, "iOS MainTabs should host native UITabBarController")
@@ -277,30 +263,24 @@ nonisolated final class ModernUITests: XCTestCase {
 
             defaults.set(true, forKey: PlyPreferences.showTabLabelsKey)
             var showedTabVC: UITabBarController?
-            for _ in 0..<50 {
-                window.layoutIfNeeded()
-                if let refreshedTabVC = findTabBarController(from: host),
-                   refreshedTabVC.tabs.count == 5,
-                   refreshedTabVC.tabs.allSatisfy({ !$0.title.isEmpty }) {
-                    showedTabVC = refreshedTabVC
-                    break
-                }
-                try await Task.sleep(for: .milliseconds(20))
+            try await TestHosting.poll(window, attempts: 50, every: .milliseconds(20)) {
+                guard let refreshedTabVC = host.firstInTree(UITabBarController.self),
+                      refreshedTabVC.tabs.count == 5,
+                      refreshedTabVC.tabs.allSatisfy({ !$0.title.isEmpty }) else { return false }
+                showedTabVC = refreshedTabVC
+                return true
             }
             let shownTabVC = try XCTUnwrap(showedTabVC, "Toggling ply.showTabLabels to true should display visible tab labels")
             try assertUnfilledTabSymbols(in: shownTabVC, labeled: true, context: "Labels shown")
 
             defaults.set(false, forKey: PlyPreferences.showTabLabelsKey)
             var hidTabVC: UITabBarController?
-            for _ in 0..<50 {
-                window.layoutIfNeeded()
-                if let refreshedTabVC = findTabBarController(from: host),
-                   refreshedTabVC.tabs.count == 5,
-                   refreshedTabVC.tabs.allSatisfy({ $0.title.isEmpty }) {
-                    hidTabVC = refreshedTabVC
-                    break
-                }
-                try await Task.sleep(for: .milliseconds(20))
+            try await TestHosting.poll(window, attempts: 50, every: .milliseconds(20)) {
+                guard let refreshedTabVC = host.firstInTree(UITabBarController.self),
+                      refreshedTabVC.tabs.count == 5,
+                      refreshedTabVC.tabs.allSatisfy({ $0.title.isEmpty }) else { return false }
+                hidTabVC = refreshedTabVC
+                return true
             }
             let hiddenTabVC = try XCTUnwrap(hidTabVC, "Toggling ply.showTabLabels back to false should hide visible tab labels")
             try await Task.sleep(for: .milliseconds(80))
@@ -312,31 +292,12 @@ nonisolated final class ModernUITests: XCTestCase {
 
     @MainActor
     func testMoviesAndShowsDoNotAttachSearchControllerOnIOS() async throws {
-        let serverInfo = try JSONDecoder().decode(
-            ServerInfo.self,
-            from: Data(#"{"id":"1","name":"Test","version":"1","authRequired":false,"api":1,"apiMin":1}"#.utf8)
-        )
-        let base = URL(string: "http://127.0.0.1:1")!
-        let device = DeviceContext(
-            id: "test-device-no-search",
-            registration: DeviceRegistration(name: "Test", kind: "ios", app: "ply", version: "1"),
-            nextAttempt: { 1 }
-        )
-        let connection = Connection(base: base, info: serverInfo, api: APIClient(base: base, token: nil, device: device))
+        let connection = try TestServer.connection("test-device-no-search")
         let model = AppModel()
         let playbackScene = PlaybackScene(presenter: PlayerPresenter())
 
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
+        let window = try TestHosting.window()
         defer { window.isHidden = true }
-
-        func findNavController(from vc: UIViewController) -> UINavigationController? {
-            if let nav = vc as? UINavigationController { return nav }
-            for child in vc.children {
-                if let nav = findNavController(from: child) { return nav }
-            }
-            return nil
-        }
 
         for (label, view) in [("Films", AnyView(MoviesView())), ("Series", AnyView(ShowsView()))] {
             let host = UIHostingController(
@@ -345,19 +306,16 @@ nonisolated final class ModernUITests: XCTestCase {
                     .environment(model)
                     .environment(playbackScene)
             )
-            window.rootViewController = host
-            window.makeKeyAndVisible()
+            TestHosting.show(host, in: window)
 
             var nav: UINavigationController?
             var trailingCount = 0
-            for _ in 0..<50 {
-                window.layoutIfNeeded()
-                if let found = findNavController(from: host), let item = found.topViewController?.navigationItem {
-                    nav = found
-                    trailingCount = (item.rightBarButtonItems?.count ?? 0) + item.trailingItemGroups.flatMap(\.barButtonItems).count
-                    if trailingCount >= 2 { break }
-                }
-                try await Task.sleep(for: .milliseconds(20))
+            try await TestHosting.poll(window, attempts: 50, every: .milliseconds(20)) {
+                guard let found = host.firstInTree(UINavigationController.self),
+                      let item = found.topViewController?.navigationItem else { return false }
+                nav = found
+                trailingCount = (item.rightBarButtonItems?.count ?? 0) + item.trailingItemGroups.flatMap(\.barButtonItems).count
+                return trailingCount >= 2
             }
 
             let resolvedNav = try XCTUnwrap(nav, "\(label) should host UINavigationController")
@@ -392,68 +350,25 @@ nonisolated final class ModernUITests: XCTestCase {
                 }
             }
         }
-        func findScroll(in view: UIView) -> UIScrollView? {
-            if let s = view as? UIScrollView { return s }
-            for sub in view.subviews {
-                if let hit = findScroll(in: sub) { return hit }
-            }
-            return nil
-        }
-        func barBrightPixelCount(in bar: UINavigationBar, xFractionRange: ClosedRange<Double>) -> Int {
-            let barRect = bar.convert(bar.bounds, to: window)
-            let snap = UIGraphicsImageRenderer(bounds: barRect).image { _ in
-                window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
-            }
-            guard let cg = snap.cgImage else { return 0 }
-            let width = cg.width, height = cg.height
-            var bytes = [UInt8](repeating: 0, count: width * height * 4)
-            guard let ctx = CGContext(
-                data: &bytes,
-                width: width,
-                height: height,
-                bitsPerComponent: 8,
-                bytesPerRow: width * 4,
-                space: CGColorSpaceCreateDeviceRGB(),
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-            ) else { return 0 }
-            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
-            let minX = Int(Double(width) * xFractionRange.lowerBound)
-            let maxX = min(width, Int(Double(width) * xFractionRange.upperBound))
-            var count = 0
-            for y in 0..<height {
-                for x in minX..<maxX {
-                    let o = (y * width + x) * 4
-                    if bytes[o] > 180 && bytes[o + 1] > 180 && bytes[o + 2] > 180 {
-                        count += 1
-                    }
-                }
-            }
-            return count
-        }
-
         let probeHost = UIHostingController(rootView: ScrolledToolbarProbe().preferredColorScheme(.dark))
-        window.rootViewController = probeHost
-        window.makeKeyAndVisible()
+        TestHosting.show(probeHost, in: window)
         var probeNav: UINavigationController?
         var probeScroll: UIScrollView?
-        for _ in 0..<50 {
-            window.layoutIfNeeded()
-            if let nav = findNavController(from: probeHost),
-               (nav.topViewController?.navigationItem.trailingItemGroups.flatMap(\.barButtonItems).count ?? 0) >= 2,
-               let s = findScroll(in: nav.view) {
-                probeNav = nav
-                probeScroll = s
-                break
-            }
-            try await Task.sleep(for: .milliseconds(20))
+        try await TestHosting.poll(window, attempts: 50, every: .milliseconds(20)) {
+            guard let nav = probeHost.firstInTree(UINavigationController.self),
+                  (nav.topViewController?.navigationItem.trailingItemGroups.flatMap(\.barButtonItems).count ?? 0) >= 2,
+                  let s = nav.view.firstInTree(UIScrollView.self) else { return false }
+            probeNav = nav
+            probeScroll = s
+            return true
         }
         let activeNav = try XCTUnwrap(probeNav)
         let activeScroll = try XCTUnwrap(probeScroll)
         try await Task.sleep(for: .milliseconds(60))
         window.layoutIfNeeded()
 
-        let collectionsBefore = barBrightPixelCount(in: activeNav.navigationBar, xFractionRange: 0.50...0.80)
-        let filterBefore = barBrightPixelCount(in: activeNav.navigationBar, xFractionRange: 0.82...1.0)
+        let collectionsBefore = Self.brightPixels(in: activeNav.navigationBar, window: window, columns: 0.50...0.80)
+        let filterBefore = Self.brightPixels(in: activeNav.navigationBar, window: window, columns: 0.82...1.0)
         XCTAssertGreaterThan(collectionsBefore, 40, "Collections text pill must render left of Filter at rest")
         XCTAssertGreaterThan(filterBefore, 20, "Filter icon must render at top-right at rest")
 
@@ -461,8 +376,8 @@ nonisolated final class ModernUITests: XCTestCase {
         try await Task.sleep(for: .milliseconds(100))
         window.layoutIfNeeded()
 
-        let collectionsAfter = barBrightPixelCount(in: activeNav.navigationBar, xFractionRange: 0.50...0.80)
-        let filterAfter = barBrightPixelCount(in: activeNav.navigationBar, xFractionRange: 0.82...1.0)
+        let collectionsAfter = Self.brightPixels(in: activeNav.navigationBar, window: window, columns: 0.50...0.80)
+        let filterAfter = Self.brightPixels(in: activeNav.navigationBar, window: window, columns: 0.82...1.0)
         XCTAssertEqual(collectionsAfter, 0, "Collections button must disappear when scrolling up")
         XCTAssertGreaterThan(filterAfter, 20, "Filter button must stay pinned when scrolling up")
     }
@@ -528,17 +443,7 @@ nonisolated final class ModernUITests: XCTestCase {
 
     @MainActor
     func testPersistedNonDefaultSortActivatesFilterIconTintInMoviesAndShows() async throws {
-        let serverInfo = try JSONDecoder().decode(
-            ServerInfo.self,
-            from: Data(#"{"id":"1","name":"Test","version":"1","authRequired":false,"api":1,"apiMin":1}"#.utf8)
-        )
-        let base = URL(string: "http://127.0.0.1:1")!
-        let device = DeviceContext(
-            id: "test-device-filter-tint",
-            registration: DeviceRegistration(name: "Test", kind: "ios", app: "ply", version: "1"),
-            nextAttempt: { 1 }
-        )
-        let connection = Connection(base: base, info: serverInfo, api: APIClient(base: base, token: nil, device: device))
+        let connection = try TestServer.connection("test-device-filter-tint")
         let model = AppModel()
         let playbackScene = PlaybackScene(presenter: PlayerPresenter())
 
@@ -557,8 +462,7 @@ nonisolated final class ModernUITests: XCTestCase {
             }
         }
 
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
+        let window = try TestHosting.window()
         defer { window.isHidden = true }
 
         func trailingAccentPixelCount(from view: AnyView) async throws -> Int {
@@ -569,25 +473,16 @@ nonisolated final class ModernUITests: XCTestCase {
                     .environment(model)
                     .environment(playbackScene)
             )
-            window.rootViewController = host
-            window.makeKeyAndVisible()
-
-            func findNav(_ vc: UIViewController) -> UINavigationController? {
-                if let nav = vc as? UINavigationController { return nav }
-                return vc.children.lazy.compactMap(findNav).first
-            }
+            TestHosting.show(host, in: window)
 
             var resolvedNav: UINavigationController?
-            for _ in 0..<50 {
-                window.layoutIfNeeded()
-                if let nav = findNav(host), let item = nav.topViewController?.navigationItem {
-                    let count = (item.rightBarButtonItems?.count ?? 0) + item.trailingItemGroups.flatMap(\.barButtonItems).count
-                    if count >= 1 {
-                        resolvedNav = nav
-                        break
-                    }
-                }
-                try await Task.sleep(for: .milliseconds(20))
+            try await TestHosting.poll(window, attempts: 50, every: .milliseconds(20)) {
+                guard let nav = host.firstInTree(UINavigationController.self),
+                      let item = nav.topViewController?.navigationItem else { return false }
+                let count = (item.rightBarButtonItems?.count ?? 0) + item.trailingItemGroups.flatMap(\.barButtonItems).count
+                guard count >= 1 else { return false }
+                resolvedNav = nav
+                return true
             }
 
             let nav = try XCTUnwrap(resolvedNav)
@@ -595,36 +490,9 @@ nonisolated final class ModernUITests: XCTestCase {
             window.layoutIfNeeded()
             let bar = nav.navigationBar
             let barFrameInWindow = bar.convert(bar.bounds, to: window)
-            let snap = UIGraphicsImageRenderer(bounds: barFrameInWindow).image { _ in
-                window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
-            }
-            guard let cg = snap.cgImage else { return 0 }
-            let width = cg.width
-            let height = cg.height
-            var bytes = [UInt8](repeating: 0, count: width * height * 4)
-            guard let ctx = CGContext(
-                data: &bytes,
-                width: width,
-                height: height,
-                bitsPerComponent: 8,
-                bytesPerRow: width * 4,
-                space: CGColorSpaceCreateDeviceRGB(),
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-            ) else { return 0 }
-            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
-
-            let minX = Int(Double(width) * 0.72)
-            var count = 0
-            for y in 0..<height {
-                for x in minX..<width {
-                    let o = (y * width + x) * 4
-                    let r = bytes[o], g = bytes[o + 1], b = bytes[o + 2]
-                    if r > 150 && g > 70 && b < 95 && Int(r) - Int(b) > 75 {
-                        count += 1
-                    }
-                }
-            }
-            return count
+            let snap = TestHosting.snapshot(window, cropping: barFrameInWindow)
+            guard let cg = snap.cgImage, let raster = try? Raster(cg) else { return 0 }
+            return raster.count(columns: 0.72...1) { r, g, b in r > 150 && g > 70 && b < 95 && Int(r) - Int(b) > 75 }
         }
 
         // Positive control: default sort keeps top-right Filter icon neutral (no amber pixels).
@@ -655,21 +523,7 @@ nonisolated final class ModernUITests: XCTestCase {
         defer { StubDetailAPIURLProtocol.routes = [:] }
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [StubDetailAPIURLProtocol.self]
-        let serverInfo = try JSONDecoder().decode(
-            ServerInfo.self,
-            from: Data(#"{"id":"1","name":"Test","version":"1","authRequired":false,"api":1,"apiMin":1}"#.utf8)
-        )
-        let base = URL(string: "http://127.0.0.1:1")!
-        let device = DeviceContext(
-            id: "test-device-hero-push",
-            registration: DeviceRegistration(name: "Test", kind: "ios", app: "ply", version: "1"),
-            nextAttempt: { 1 }
-        )
-        let connection = Connection(
-            base: base,
-            info: serverInfo,
-            api: APIClient(base: base, token: nil, device: device, session: URLSession(configuration: config))
-        )
+        let connection = try TestServer.connection("test-device-hero-push", session: URLSession(configuration: config))
 
         /// Home's stack as the poster leaves it: its root, with the poster's route pushed on top.
         struct HomeStackProbe: View {
@@ -688,8 +542,7 @@ nonisolated final class ModernUITests: XCTestCase {
             }
         }
 
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
+        let window = try TestHosting.window()
         defer { window.isHidden = true }
         var frames: [String: CGRect] = [:]
         let host = UIHostingController(
@@ -700,24 +553,15 @@ nonisolated final class ModernUITests: XCTestCase {
                 .environment(AppModel())
                 .environment(PlaybackScene(presenter: PlayerPresenter()))
         )
-        window.rootViewController = host
-        window.makeKeyAndVisible()
+        TestHosting.show(host, in: window)
 
-        func findNav(_ vc: UIViewController) -> UINavigationController? {
-            if let nav = vc as? UINavigationController { return nav }
-            for child in vc.children {
-                if let hit = findNav(child) { return hit }
-            }
-            return nil
-        }
         var pushed: UINavigationController?
-        for _ in 0..<150 {
-            window.layoutIfNeeded()
-            if let nav = findNav(host), nav.viewControllers.count == 2, frames["heroFacts"] != nil {
-                pushed = nav
-                break
-            }
-            try await Task.sleep(for: .milliseconds(20))
+        try await TestHosting.poll(window, attempts: 150, every: .milliseconds(20)) {
+            guard let nav = host.firstInTree(UINavigationController.self),
+                  nav.viewControllers.count == 2,
+                  frames["heroFacts"] != nil else { return false }
+            pushed = nav
+            return true
         }
         let nav = try XCTUnwrap(pushed, "The poster's route must push the shared film page onto Home's stack")
         XCTAssertNotNil(frames["heroFacts"], "The page shows the poster's film at once, before its details load")
@@ -730,17 +574,7 @@ nonisolated final class ModernUITests: XCTestCase {
         XCTAssertEqual(PlyDesign.deckSectionGap, 34)
         XCTAssertEqual(PlyDesign.deckCardsVerticalPadding, 16)
 
-        let serverInfo = try JSONDecoder().decode(
-            ServerInfo.self,
-            from: Data(#"{"id":"1","name":"Test","version":"1","authRequired":false,"api":1,"apiMin":1}"#.utf8)
-        )
-        let base = URL(string: "http://127.0.0.1:1")!
-        let device = DeviceContext(
-            id: "test-device-deck-layout",
-            registration: DeviceRegistration(name: "Test", kind: "ios", app: "ply", version: "1"),
-            nextAttempt: { 1 }
-        )
-        let connection = Connection(base: base, info: serverInfo, api: APIClient(base: base, token: nil, device: device))
+        let connection = try TestServer.connection("test-device-deck-layout")
         let model = AppModel()
         let playbackScene = PlaybackScene(presenter: PlayerPresenter())
 
@@ -754,8 +588,7 @@ nonisolated final class ModernUITests: XCTestCase {
             """#.utf8)
         )
 
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
+        let window = try TestHosting.window()
         defer { window.isHidden = true }
 
         var frames: [String: CGRect] = [:]
@@ -777,16 +610,9 @@ nonisolated final class ModernUITests: XCTestCase {
             .environment(model)
             .environment(playbackScene)
         )
-        window.rootViewController = host
-        window.makeKeyAndVisible()
+        TestHosting.show(host, in: window)
 
-        for _ in 0..<50 {
-            window.layoutIfNeeded()
-            if frames.count == 5 {
-                break
-            }
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        try await TestHosting.poll(window, attempts: 50, every: .milliseconds(20)) { frames.count == 5 }
 
         let indicator = try XCTUnwrap(frames["indicator"], "Expected page indicator row")
         let specs = try XCTUnwrap(frames["specs"], "Expected specs row")
@@ -843,71 +669,12 @@ nonisolated final class ModernUITests: XCTestCase {
 
     @MainActor
     func testCollectionsScrollsTitleAndDisablesTopEdgeBlurAcrossViews() async throws {
-        let serverInfo = try JSONDecoder().decode(
-            ServerInfo.self,
-            from: Data(#"{"id":"1","name":"Test","version":"1","authRequired":false,"api":1,"apiMin":1}"#.utf8)
-        )
-        let base = URL(string: "http://127.0.0.1:1")!
-        let device = DeviceContext(
-            id: "test-device-collections-blur",
-            registration: DeviceRegistration(name: "Test", kind: "ios", app: "ply", version: "1"),
-            nextAttempt: { 1 }
-        )
-        let connection = Connection(base: base, info: serverInfo, api: APIClient(base: base, token: nil, device: device))
+        let connection = try TestServer.connection("test-device-collections-blur")
         let model = AppModel()
         let playbackScene = PlaybackScene(presenter: PlayerPresenter())
 
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
+        let window = try TestHosting.window()
         defer { window.isHidden = true }
-
-        func find<T: UIView>(_ type: T.Type, in view: UIView) -> T? {
-            if let match = view as? T { return match }
-            for sub in view.subviews {
-                if let hit = find(type, in: sub) { return hit }
-            }
-            return nil
-        }
-
-        func findNav(from vc: UIViewController) -> UINavigationController? {
-            if let nav = vc as? UINavigationController { return nav }
-            for child in vc.children {
-                if let hit = findNav(from: child) { return hit }
-            }
-            return nil
-        }
-
-        func centerBarBrightPixels(in bar: UINavigationBar, xFractionRange: ClosedRange<Double>) -> Int {
-            let barRect = bar.convert(bar.bounds, to: window)
-            let snap = UIGraphicsImageRenderer(bounds: barRect).image { _ in
-                window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
-            }
-            guard let cg = snap.cgImage else { return 0 }
-            let width = cg.width, height = cg.height
-            var bytes = [UInt8](repeating: 0, count: width * height * 4)
-            guard let ctx = CGContext(
-                data: &bytes,
-                width: width,
-                height: height,
-                bitsPerComponent: 8,
-                bytesPerRow: width * 4,
-                space: CGColorSpaceCreateDeviceRGB(),
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-            ) else { return 0 }
-            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
-            let minX = Int(Double(width) * xFractionRange.lowerBound)
-            let maxX = min(width, Int(Double(width) * xFractionRange.upperBound))
-            var count = 0
-            for y in 0..<height {
-                for x in minX..<maxX {
-                    let o = (y * width + x) * 4
-                    if bytes[o] > 180 && bytes[o + 1] > 180 && bytes[o + 2] > 180 {
-                        count += 1
-                    }
-                }
-            }
-            return count
-        }
 
         // 1. Both Films and Series Collections push AllCollectionsView with centered Collections on the Back row and disabled top blur.
         for kind in [CollectionKindFilter.films, .series] {
@@ -921,21 +688,17 @@ nonisolated final class ModernUITests: XCTestCase {
                 .environment(model)
                 .environment(playbackScene)
             )
-            window.rootViewController = pathHost
-            window.makeKeyAndVisible()
+            TestHosting.show(pathHost, in: window)
 
             var collectionsNav: UINavigationController?
             var collectionsScroll: UIScrollView?
-            for _ in 0..<60 {
-                window.layoutIfNeeded()
-                if let nav = findNav(from: pathHost),
-                   nav.viewControllers.count >= 2,
-                   let scroll = nav.topViewController.flatMap({ find(UIScrollView.self, in: $0.view) }) {
-                    collectionsNav = nav
-                    collectionsScroll = scroll
-                    break
-                }
-                try await Task.sleep(for: .milliseconds(20))
+            try await TestHosting.poll(window, attempts: 60, every: .milliseconds(20)) {
+                guard let nav = pathHost.firstInTree(UINavigationController.self),
+                      nav.viewControllers.count >= 2,
+                      let scroll = nav.topViewController.flatMap({ $0.view.firstInTree(UIScrollView.self) }) else { return false }
+                collectionsNav = nav
+                collectionsScroll = scroll
+                return true
             }
 
             let nav = try XCTUnwrap(collectionsNav, "Expected pushed AllCollectionsView (\(kind.rawValue))")
@@ -947,7 +710,7 @@ nonisolated final class ModernUITests: XCTestCase {
             try await Task.sleep(for: .milliseconds(60))
             window.layoutIfNeeded()
             XCTAssertGreaterThan(
-                centerBarBrightPixels(in: nav.navigationBar, xFractionRange: 0.30...0.70),
+                Self.brightPixels(in: nav.navigationBar, window: window, columns: 0.30...0.70),
                 20,
                 "\(kind.rawValue) Collections title must render centered in the Back button row at rest"
             )
@@ -972,34 +735,30 @@ nonisolated final class ModernUITests: XCTestCase {
             }
         }
         let titleProbeHost = UIHostingController(rootView: ScrollAwayTitleProbe().preferredColorScheme(.dark))
-        window.rootViewController = titleProbeHost
-        window.makeKeyAndVisible()
+        TestHosting.show(titleProbeHost, in: window)
         var probeNav: UINavigationController?
         var probeScroll: UIScrollView?
-        for _ in 0..<60 {
-            window.layoutIfNeeded()
-            if let nav = findNav(from: titleProbeHost),
-               nav.viewControllers.count >= 2,
-               let s = nav.topViewController.flatMap({ find(UIScrollView.self, in: $0.view) }) {
-                probeNav = nav
-                probeScroll = s
-                break
-            }
-            try await Task.sleep(for: .milliseconds(20))
+        try await TestHosting.poll(window, attempts: 60, every: .milliseconds(20)) {
+            guard let nav = titleProbeHost.firstInTree(UINavigationController.self),
+                  nav.viewControllers.count >= 2,
+                  let s = nav.topViewController.flatMap({ $0.view.firstInTree(UIScrollView.self) }) else { return false }
+            probeNav = nav
+            probeScroll = s
+            return true
         }
         let activeNav = try XCTUnwrap(probeNav)
         let activeScroll = try XCTUnwrap(probeScroll)
         try await Task.sleep(for: .milliseconds(60))
         window.layoutIfNeeded()
-        XCTAssertGreaterThan(centerBarBrightPixels(in: activeNav.navigationBar, xFractionRange: 0.30...0.70), 20, "Title must appear centered at rest")
-        let backBefore = centerBarBrightPixels(in: activeNav.navigationBar, xFractionRange: 0.0...0.25)
+        XCTAssertGreaterThan(Self.brightPixels(in: activeNav.navigationBar, window: window, columns: 0.30...0.70), 20, "Title must appear centered at rest")
+        let backBefore = Self.brightPixels(in: activeNav.navigationBar, window: window, columns: 0.0...0.25)
         XCTAssertGreaterThan(backBefore, 10, "Back button must appear at top-left")
 
         activeScroll.setContentOffset(CGPoint(x: 0, y: 80), animated: false)
         try await Task.sleep(for: .milliseconds(100))
         window.layoutIfNeeded()
-        XCTAssertEqual(centerBarBrightPixels(in: activeNav.navigationBar, xFractionRange: 0.30...0.70), 0, "Collections title must disappear when scrolling up")
-        XCTAssertGreaterThan(centerBarBrightPixels(in: activeNav.navigationBar, xFractionRange: 0.0...0.25), 10, "Back button must remain pinned after scrolling")
+        XCTAssertEqual(Self.brightPixels(in: activeNav.navigationBar, window: window, columns: 0.30...0.70), 0, "Collections title must disappear when scrolling up")
+        XCTAssertGreaterThan(Self.brightPixels(in: activeNav.navigationBar, window: window, columns: 0.0...0.25), 10, "Back button must remain pinned after scrolling")
 
         // 2. Other scrollable views (Genre, Settings) also disable the top blur header consistently.
         let screens: [(String, AnyView)] = [
@@ -1014,17 +773,14 @@ nonisolated final class ModernUITests: XCTestCase {
                     .environment(model)
                     .environment(playbackScene)
             )
-            window.rootViewController = host
-            window.makeKeyAndVisible()
+            TestHosting.show(host, in: window)
 
             var foundScroll: UIScrollView?
-            for _ in 0..<50 {
-                window.layoutIfNeeded()
-                if let scroll = find(UIScrollView.self, in: host.view), scroll.topEdgeEffect.isHidden {
-                    foundScroll = scroll
-                    break
-                }
-                try await Task.sleep(for: .milliseconds(20))
+            try await TestHosting.poll(window, attempts: 50, every: .milliseconds(20)) {
+                guard let scroll = host.view.firstInTree(UIScrollView.self),
+                      scroll.topEdgeEffect.isHidden else { return false }
+                foundScroll = scroll
+                return true
             }
             let scroll = try XCTUnwrap(foundScroll, "\(name) should disable top blur edge effect")
             XCTAssertTrue(scroll.topEdgeEffect.isHidden, "\(name) topEdgeEffect must be hidden")
@@ -1033,22 +789,11 @@ nonisolated final class ModernUITests: XCTestCase {
 
     @MainActor
     func testMainTabsSearchTabFocusesSubmitsAndReturnsToThePreviousTab() async throws {
-        let serverInfo = try JSONDecoder().decode(
-            ServerInfo.self,
-            from: Data(#"{"id":"1","name":"Test","version":"1","authRequired":false,"api":1,"apiMin":1}"#.utf8)
-        )
-        let base = URL(string: "http://127.0.0.1:1")!
-        let device = DeviceContext(
-            id: "test-device-search-overlay",
-            registration: DeviceRegistration(name: "Test", kind: "ios", app: "ply", version: "1"),
-            nextAttempt: { 1 }
-        )
-        let connection = Connection(base: base, info: serverInfo, api: APIClient(base: base, token: nil, device: device))
+        let connection = try TestServer.connection("test-device-search-overlay")
         let model = AppModel()
         let playbackScene = PlaybackScene(presenter: PlayerPresenter())
 
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
+        let window = try TestHosting.window()
         defer { window.isHidden = true }
 
         var frames: [String: CGRect] = [:]
@@ -1060,16 +805,7 @@ nonisolated final class ModernUITests: XCTestCase {
                 .environment(model)
                 .environment(playbackScene)
         )
-        window.rootViewController = host
-        window.makeKeyAndVisible()
-
-        func findTabBarController(from vc: UIViewController) -> UITabBarController? {
-            if let tab = vc as? UITabBarController { return tab }
-            for child in vc.children {
-                if let tab = findTabBarController(from: child) { return tab }
-            }
-            return nil
-        }
+        TestHosting.show(host, in: window)
 
         func collectTextAndLabels(in view: UIView) -> [String] {
             var values: [String] = []
@@ -1086,13 +822,10 @@ nonisolated final class ModernUITests: XCTestCase {
         }
 
         var tabBarController: UITabBarController?
-        for _ in 0..<80 {
-            window.layoutIfNeeded()
-            if let found = findTabBarController(from: host), found.tabs.count == 5 {
-                tabBarController = found
-                break
-            }
-            try await Task.sleep(for: .milliseconds(20))
+        try await TestHosting.poll(window, attempts: 80, every: .milliseconds(20)) {
+            guard let found = host.firstInTree(UITabBarController.self), found.tabs.count == 5 else { return false }
+            tabBarController = found
+            return true
         }
 
         let tabVC = try XCTUnwrap(tabBarController, "Expected 5 standard tabs")
@@ -1139,13 +872,10 @@ nonisolated final class ModernUITests: XCTestCase {
         tabVC.delegate?.tabBarController?(tabVC, didSelectTab: searchTab, previousTab: filmsTab)
 
         var searchField: UITextField?
-        for _ in 0..<60 {
-            window.layoutIfNeeded()
-            if let tf = findSearchTextField(in: host.view), tf.isFirstResponder {
-                searchField = tf
-                break
-            }
-            try await Task.sleep(for: .milliseconds(20))
+        try await TestHosting.poll(window, attempts: 60, every: .milliseconds(20)) {
+            guard let tf = findSearchTextField(in: host.view), tf.isFirstResponder else { return false }
+            searchField = tf
+            return true
         }
 
         let focusedField = try XCTUnwrap(searchField, "Selecting Search tab must focus the search field automatically")
@@ -1232,10 +962,8 @@ nonisolated final class ModernUITests: XCTestCase {
         }
         let close = try XCTUnwrap(closeButton(in: searchContainer), "Expected the system close button beside the field")
         close.sendActions(for: .touchUpInside)
-        for _ in 0..<60 {
-            window.layoutIfNeeded()
-            if tabVC.selectedTab === filmsTab, !focusedField.isFirstResponder { break }
-            try await Task.sleep(for: .milliseconds(20))
+        try await TestHosting.poll(window, attempts: 60, every: .milliseconds(20)) {
+            tabVC.selectedTab === filmsTab && !focusedField.isFirstResponder
         }
         XCTAssertTrue(tabVC.selectedTab === filmsTab, "Dismissing search must return to Films, where it was opened from")
         XCTAssertFalse(focusedField.isFirstResponder, "Dismissing search must resign the keyboard")
@@ -1250,13 +978,10 @@ nonisolated final class ModernUITests: XCTestCase {
         tabVC.selectedTab = searchTab
         tabVC.delegate?.tabBarController?(tabVC, didSelectTab: searchTab, previousTab: filmsTab)
         var refocusedField: UITextField?
-        for _ in 0..<100 {
-            window.layoutIfNeeded()
-            if let tf = findSearchTextField(in: host.view), tf.isFirstResponder {
-                refocusedField = tf
-                break
-            }
-            try await Task.sleep(for: .milliseconds(20))
+        try await TestHosting.poll(window, attempts: 100, every: .milliseconds(20)) {
+            guard let tf = findSearchTextField(in: host.view), tf.isFirstResponder else { return false }
+            refocusedField = tf
+            return true
         }
         XCTAssertTrue(refocusedField?.isFirstResponder == true, "Re-selecting Search tab must focus the search field again")
     }
@@ -1265,31 +990,12 @@ nonisolated final class ModernUITests: XCTestCase {
     func testBottomScrollClearanceAddsGenerousRoomAboveTabBarInSettingsAndScrollViews() async throws {
         XCTAssertGreaterThanOrEqual(PlyDesign.standardBottomClearance, 56)
 
-        let serverInfo = try JSONDecoder().decode(
-            ServerInfo.self,
-            from: Data(#"{"id":"1","name":"Test","version":"1","authRequired":false,"api":1,"apiMin":1}"#.utf8)
-        )
-        let base = URL(string: "http://127.0.0.1:1")!
-        let device = DeviceContext(
-            id: "test-device-bottom-clearance",
-            registration: DeviceRegistration(name: "Test", kind: "ios", app: "ply", version: "1"),
-            nextAttempt: { 1 }
-        )
-        let connection = Connection(base: base, info: serverInfo, api: APIClient(base: base, token: nil, device: device))
+        let connection = try TestServer.connection("test-device-bottom-clearance")
         let model = AppModel()
         let playbackScene = PlaybackScene(presenter: PlayerPresenter())
 
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
+        let window = try TestHosting.window()
         defer { window.isHidden = true }
-
-        func findScroll(in view: UIView) -> UIScrollView? {
-            if let s = view as? UIScrollView { return s }
-            for sub in view.subviews {
-                if let hit = findScroll(in: sub) { return hit }
-            }
-            return nil
-        }
 
         func bottomContentInset(for root: AnyView) async throws -> (adjusted: CGFloat, safe: CGFloat, contentHeight: CGFloat, tabBarMinY: CGFloat?) {
             let host = UIHostingController(
@@ -1299,27 +1005,19 @@ nonisolated final class ModernUITests: XCTestCase {
                     .environment(model)
                     .environment(playbackScene)
             )
-            window.rootViewController = host
-            window.makeKeyAndVisible()
+            TestHosting.show(host, in: window)
 
             var foundScroll: UIScrollView?
-            for _ in 0..<50 {
-                window.layoutIfNeeded()
-                if let s = findScroll(in: host.view), s.adjustedContentInset.bottom > 0 {
-                    foundScroll = s
-                    break
-                }
-                try await Task.sleep(for: .milliseconds(20))
+            try await TestHosting.poll(window, attempts: 50, every: .milliseconds(20)) {
+                guard let s = host.view.firstInTree(UIScrollView.self), s.adjustedContentInset.bottom > 0 else { return false }
+                foundScroll = s
+                return true
             }
             let scroll = try XCTUnwrap(foundScroll, "Expected UIScrollView")
             try await Task.sleep(for: .milliseconds(50))
             window.layoutIfNeeded()
-            func findTabBar(in vc: UIViewController) -> UITabBar? {
-                if let tb = vc as? UITabBarController { return tb.tabBar }
-                for c in vc.children { if let hit = findTabBar(in: c) { return hit } }
-                return nil
-            }
-            let tabMinY = findTabBar(in: host)?.convert(findTabBar(in: host)?.bounds ?? .zero, to: window).minY
+            let tabBar = host.firstInTree(UITabBarController.self)?.tabBar
+            let tabMinY = tabBar?.convert(tabBar?.bounds ?? .zero, to: window).minY
             return (scroll.adjustedContentInset.bottom, scroll.safeAreaInsets.bottom, scroll.contentSize.height, tabMinY)
         }
 
@@ -1375,8 +1073,7 @@ nonisolated final class ModernUITests: XCTestCase {
 
     @MainActor
     func testFilterMenuSectionOrderAndDropdownPlacement() async throws {
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
+        let window = try TestHosting.window()
         defer { window.isHidden = true }
 
         // 1. Verify section order inside LibraryFilterDropdownMenu: Sort By (Rating) -> Attributes -> Genre -> Release Era.
@@ -1403,16 +1100,11 @@ nonisolated final class ModernUITests: XCTestCase {
             .onPreferenceChange(FilterMenuFramesKey.self) { frames = $0 }
             .preferredColorScheme(.dark)
         )
-        window.rootViewController = menuHost
-        window.makeKeyAndVisible()
+        TestHosting.show(menuHost, in: window)
 
-        for _ in 0..<40 {
-            window.layoutIfNeeded()
-            if frames["Rating"] != nil && frames["Attributes"] != nil && frames["4K UHD"] != nil
-                && frames["Genre"] != nil && frames["All Genres"] != nil && frames["All Eras"] != nil {
-                break
-            }
-            try await Task.sleep(for: .milliseconds(20))
+        try await TestHosting.poll(window, attempts: 40, every: .milliseconds(20)) {
+            frames["Rating"] != nil && frames["Attributes"] != nil && frames["4K UHD"] != nil
+                && frames["Genre"] != nil && frames["All Genres"] != nil && frames["All Eras"] != nil
         }
 
         let rating = try XCTUnwrap(frames["Rating"], "Expected Rating option in Sort By section")
@@ -1466,23 +1158,18 @@ nonisolated final class ModernUITests: XCTestCase {
                 .onPreferenceChange(FilterMenuFramesKey.self) { toolbarFrames = $0 }
                 .preferredColorScheme(.dark)
         )
-        window.rootViewController = toolbarHost
-        window.makeKeyAndVisible()
+        TestHosting.show(toolbarHost, in: window)
 
-        for _ in 0..<50 {
-            window.layoutIfNeeded()
-            if toolbarFrames["filterButton"] != nil { break }
-            try await Task.sleep(for: .milliseconds(20))
+        try await TestHosting.poll(window, attempts: 50, every: .milliseconds(20)) {
+            toolbarFrames["filterButton"] != nil
         }
         let buttonFrame = try XCTUnwrap(toolbarFrames["filterButton"], "Expected Filter button frame")
         XCTAssertEqual(buttonFrame.width, PlyDesign.iconButtonSize, accuracy: 1.0, "Filter button must be a 44pt circle")
         XCTAssertEqual(buttonFrame.height, PlyDesign.iconButtonSize, accuracy: 1.0, "Filter button must be a 44pt circle")
 
         probeState.isOpen = true
-        for _ in 0..<50 {
-            window.layoutIfNeeded()
-            if toolbarFrames["dropdown"] != nil { break }
-            try await Task.sleep(for: .milliseconds(20))
+        try await TestHosting.poll(window, attempts: 50, every: .milliseconds(20)) {
+            toolbarFrames["dropdown"] != nil
         }
         let dropdownFrame = try XCTUnwrap(toolbarFrames["dropdown"], "Expected dropdown menu frame when opened")
         XCTAssertGreaterThanOrEqual(dropdownFrame.minY, buttonFrame.maxY + 7.0, "Dropdown must open below the Filter button with a gap")
@@ -1508,34 +1195,12 @@ nonisolated final class ModernUITests: XCTestCase {
         }
 
         // 2. PersonView omits the duplicate static navigation bar title while keeping Back pinned and top blur disabled.
-        let serverInfo = try JSONDecoder().decode(
-            ServerInfo.self,
-            from: Data(#"{"id":"1","name":"Test","version":"1","authRequired":false,"api":1,"apiMin":1}"#.utf8)
-        )
-        let base = URL(string: "http://127.0.0.1:1")!
-        let device = DeviceContext(
-            id: "test-device-person-circle",
-            registration: DeviceRegistration(name: "Test", kind: "ios", app: "ply", version: "1"),
-            nextAttempt: { 1 }
-        )
-        let connection = Connection(base: base, info: serverInfo, api: APIClient(base: base, token: nil, device: device))
+        let connection = try TestServer.connection("test-device-person-circle")
         let model = AppModel()
         let playbackScene = PlaybackScene(presenter: PlayerPresenter())
 
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
+        let window = try TestHosting.window()
         defer { window.isHidden = true }
-
-        func findNav(from vc: UIViewController) -> UINavigationController? {
-            if let nav = vc as? UINavigationController { return nav }
-            for c in vc.children { if let hit = findNav(from: c) { return hit } }
-            return nil
-        }
-        func findScroll(in view: UIView) -> UIScrollView? {
-            if let s = view as? UIScrollView { return s }
-            for sub in view.subviews { if let hit = findScroll(in: sub) { return hit } }
-            return nil
-        }
 
         let personHost = UIHostingController(
             rootView: NavigationStack(path: .constant([Route.person(123)])) {
@@ -1546,21 +1211,17 @@ nonisolated final class ModernUITests: XCTestCase {
             .environment(model)
             .environment(playbackScene)
         )
-        window.rootViewController = personHost
-        window.makeKeyAndVisible()
+        TestHosting.show(personHost, in: window)
 
         var personNav: UINavigationController?
         var personScroll: UIScrollView?
-        for _ in 0..<60 {
-            window.layoutIfNeeded()
-            if let nav = findNav(from: personHost),
-               nav.viewControllers.count >= 2,
-               let s = nav.topViewController.flatMap({ findScroll(in: $0.view) }) {
-                personNav = nav
-                personScroll = s
-                break
-            }
-            try await Task.sleep(for: .milliseconds(20))
+        try await TestHosting.poll(window, attempts: 60, every: .milliseconds(20)) {
+            guard let nav = personHost.firstInTree(UINavigationController.self),
+                  nav.viewControllers.count >= 2,
+                  let s = nav.topViewController.flatMap({ $0.view.firstInTree(UIScrollView.self) }) else { return false }
+            personNav = nav
+            personScroll = s
+            return true
         }
         let pNav = try XCTUnwrap(personNav, "Expected pushed PersonView inside NavigationStack")
         let pScroll = try XCTUnwrap(personScroll, "Expected vertical ScrollView inside PersonView")
@@ -1580,19 +1241,16 @@ nonisolated final class ModernUITests: XCTestCase {
                 .environment(model)
                 .environment(playbackScene)
         )
-        window.rootViewController = previewHost
-        window.makeKeyAndVisible()
+        TestHosting.show(previewHost, in: window)
 
         var sheetNav: UINavigationController?
-        for _ in 0..<50 {
-            window.layoutIfNeeded()
-            if let nav = findNav(from: previewHost),
-               (nav.topViewController?.navigationItem.rightBarButtonItems?.count ?? 0)
-                + (nav.topViewController?.navigationItem.trailingItemGroups.flatMap(\.barButtonItems).count ?? 0) >= 1 {
-                sheetNav = nav
-                break
-            }
-            try await Task.sleep(for: .milliseconds(20))
+        try await TestHosting.poll(window, attempts: 50, every: .milliseconds(20)) {
+            guard let nav = previewHost.firstInTree(UINavigationController.self) else { return false }
+            let count = (nav.topViewController?.navigationItem.rightBarButtonItems?.count ?? 0)
+                + (nav.topViewController?.navigationItem.trailingItemGroups.flatMap(\.barButtonItems).count ?? 0)
+            guard count >= 1 else { return false }
+            sheetNav = nav
+            return true
         }
         let sNav = try XCTUnwrap(sheetNav, "Expected CreditPreviewSheet NavigationStack")
         XCTAssertTrue((sNav.topViewController?.navigationItem.title ?? "").isEmpty, "CreditPreviewSheet must not duplicate title in top bar")
@@ -1640,26 +1298,11 @@ nonisolated final class ModernUITests: XCTestCase {
         defer { StubDetailAPIURLProtocol.routes = [:] }
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [StubDetailAPIURLProtocol.self]
-        let serverInfo = try JSONDecoder().decode(
-            ServerInfo.self,
-            from: Data(#"{"id":"1","name":"Test","version":"1","authRequired":false,"api":1,"apiMin":1}"#.utf8)
-        )
-        let base = URL(string: "http://127.0.0.1:1")!
-        let device = DeviceContext(
-            id: "test-device-resume-buttons",
-            registration: DeviceRegistration(name: "Test", kind: "ios", app: "ply", version: "1"),
-            nextAttempt: { 1 }
-        )
-        let connection = Connection(
-            base: base,
-            info: serverInfo,
-            api: APIClient(base: base, token: nil, device: device, session: URLSession(configuration: config))
-        )
+        let connection = try TestServer.connection("test-device-resume-buttons", session: URLSession(configuration: config))
         let item = try JSONDecoder().decode(Item.self, from: itemJSON)
         XCTAssertEqual(item.resumeSec, 600, "Precondition: the film is in progress")
 
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
+        let window = try TestHosting.window()
         defer { window.isHidden = true }
         var frames: [String: CGRect] = [:]
         let host = UIHostingController(
@@ -1669,8 +1312,7 @@ nonisolated final class ModernUITests: XCTestCase {
                 .environment(AppModel())
                 .environment(PlaybackScene(presenter: PlayerPresenter()))
         )
-        window.rootViewController = host
-        window.makeKeyAndVisible()
+        TestHosting.show(host, in: window)
         let needs = ["heroFacts", "actionRow", "watchedButton", "restartButton", "detailRow.Video"]
         for _ in 0..<100 where !needs.allSatisfy({ frames[$0] != nil }) {
             window.layoutIfNeeded()
@@ -1750,23 +1392,11 @@ nonisolated final class ModernUITests: XCTestCase {
         config.protocolClasses = [StubDetailAPIURLProtocol.self]
         let session = URLSession(configuration: config)
 
-        let serverInfo = try JSONDecoder().decode(
-            ServerInfo.self,
-            from: Data(#"{"id":"1","name":"Test","version":"1","authRequired":false,"api":1,"apiMin":1}"#.utf8)
-        )
-        let base = URL(string: "http://127.0.0.1:1")!
-        let device = DeviceContext(
-            id: "test-device-detail-gaps",
-            registration: DeviceRegistration(name: "Test", kind: "ios", app: "ply", version: "1"),
-            nextAttempt: { 1 }
-        )
-        let api = APIClient(base: base, token: nil, device: device, session: session)
-        let connection = Connection(base: base, info: serverInfo, api: api)
+        let connection = try TestServer.connection("test-device-detail-gaps", session: session)
         let model = AppModel()
         let playbackScene = PlaybackScene(presenter: PlayerPresenter())
 
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
+        let window = try TestHosting.window()
         defer { window.isHidden = true }
 
         // 1. Film detail page (`ItemDetailView`)
@@ -1779,17 +1409,12 @@ nonisolated final class ModernUITests: XCTestCase {
                 .environment(model)
                 .environment(playbackScene)
         )
-        window.rootViewController = filmHost
-        window.makeKeyAndVisible()
+        TestHosting.show(filmHost, in: window)
 
-        for _ in 0..<80 {
-            window.layoutIfNeeded()
-            if filmFrames["heroFacts"] != nil,
-               filmFrames["actionRow"] != nil,
-               filmFrames["detailRow.Video"] != nil {
-                break
-            }
-            try await Task.sleep(for: .milliseconds(25))
+        try await TestHosting.poll(window, attempts: 80, every: .milliseconds(25)) {
+            filmFrames["heroFacts"] != nil
+                && filmFrames["actionRow"] != nil
+                && filmFrames["detailRow.Video"] != nil
         }
 
         let filmFacts = try XCTUnwrap(filmFrames["heroFacts"], "Expected hero facts frame on film detail")
@@ -1813,17 +1438,12 @@ nonisolated final class ModernUITests: XCTestCase {
                 .environment(model)
                 .environment(playbackScene)
         )
-        window.rootViewController = showHost
-        window.makeKeyAndVisible()
+        TestHosting.show(showHost, in: window)
 
-        for _ in 0..<80 {
-            window.layoutIfNeeded()
-            if showFrames["heroFacts"] != nil,
-               showFrames["actionRow"] != nil,
-               showFrames["showOverview"] != nil {
-                break
-            }
-            try await Task.sleep(for: .milliseconds(25))
+        try await TestHosting.poll(window, attempts: 80, every: .milliseconds(25)) {
+            showFrames["heroFacts"] != nil
+                && showFrames["actionRow"] != nil
+                && showFrames["showOverview"] != nil
         }
 
         let showFacts = try XCTUnwrap(showFrames["heroFacts"], "Expected hero facts frame on series detail")
@@ -1838,22 +1458,11 @@ nonisolated final class ModernUITests: XCTestCase {
 
     @MainActor
     func testSearchResultTitlesAlignToPosterRadius() async throws {
-        let serverInfo = try JSONDecoder().decode(
-            ServerInfo.self,
-            from: Data(#"{"id":"1","name":"Test","version":"1","authRequired":false,"api":1,"apiMin":1}"#.utf8)
-        )
-        let base = URL(string: "http://127.0.0.1:1")!
-        let device = DeviceContext(
-            id: "test-device-search-header",
-            registration: DeviceRegistration(name: "Test", kind: "ios", app: "ply", version: "1"),
-            nextAttempt: { 1 }
-        )
-        let connection = Connection(base: base, info: serverInfo, api: APIClient(base: base, token: nil, device: device))
+        let connection = try TestServer.connection("test-device-search-header")
         let model = AppModel()
         let playbackScene = PlaybackScene(presenter: PlayerPresenter())
 
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
+        let window = try TestHosting.window()
         defer { window.isHidden = true }
 
         // A search result row: text aligns near the top of the poster, inset by posterCornerRadius (6pt),
@@ -1875,13 +1484,10 @@ nonisolated final class ModernUITests: XCTestCase {
             .environment(model)
             .environment(playbackScene)
         )
-        window.rootViewController = rowHost
-        window.makeKeyAndVisible()
+        TestHosting.show(rowHost, in: window)
 
-        for _ in 0..<50 {
-            window.layoutIfNeeded()
-            if posterRowFrames["rowPoster"] != nil, posterRowFrames["rowText"] != nil { break }
-            try await Task.sleep(for: .milliseconds(20))
+        try await TestHosting.poll(window, attempts: 50, every: .milliseconds(20)) {
+            posterRowFrames["rowPoster"] != nil && posterRowFrames["rowText"] != nil
         }
 
         let poster = try XCTUnwrap(posterRowFrames["rowPoster"], "Expected poster frame in BrowseRow")
@@ -1908,13 +1514,10 @@ nonisolated final class ModernUITests: XCTestCase {
             .environment(model)
             .environment(playbackScene)
         )
-        window.rootViewController = roundHost
-        window.makeKeyAndVisible()
+        TestHosting.show(roundHost, in: window)
 
-        for _ in 0..<50 {
-            window.layoutIfNeeded()
-            if roundRowFrames["rowPoster"] != nil, roundRowFrames["rowText"] != nil { break }
-            try await Task.sleep(for: .milliseconds(20))
+        try await TestHosting.poll(window, attempts: 50, every: .milliseconds(20)) {
+            roundRowFrames["rowPoster"] != nil && roundRowFrames["rowText"] != nil
         }
         let roundPoster = try XCTUnwrap(roundRowFrames["rowPoster"])
         let roundText = try XCTUnwrap(roundRowFrames["rowText"])
