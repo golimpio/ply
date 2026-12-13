@@ -84,6 +84,10 @@ struct ShowView: View {
             .padding(.horizontal)
 
             DetailCreditShelves(cast: detail?.meta?.cast, crew: detail?.meta?.crew)
+
+            if let titleId = detail?.meta?.id {
+                ExtrasSection(titleId: titleId)
+            }
         }
         .overlay {
             if let error, episodes.isEmpty {

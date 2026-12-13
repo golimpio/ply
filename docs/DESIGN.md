@@ -253,6 +253,7 @@ bad input → 400, TMDB unreachable → 502, lookups off (no key / `-metadata=fa
 | DELETE | `/api/items/{id}/match` | unmatch; returns ItemDetail |
 | PATCH | `/api/titles/{id}` | `{title?, sortTitle?, year?, overview?, tagline?}` (at least one) → title `locked`; returns TitleDetail |
 | GET | `/api/titles/{id}/trailers` | (M13) `{local: [{itemId, name, durationSec}], download?: {state: queued\|running\|failed, jobId?, error?}}`: the trailers on disk (`docs/M13-TRAILERS.md`), played as items; none: the download is queued when it can be (a video at YouTube or Vimeo, online lookups on, no failure remembered) and `download` says how it goes; unknown title → 404 |
+| GET | `/api/titles/{id}/extras` | (M14) `{extras: [{itemId, name, type, season?, durationSec}]}`: the extras on disk (`docs/M14-EXTRAS.md`), played as items, by type in the types' display order, then season (the series' own first, then ascending), then name ignoring case; `season` absent for the series' own and for a film's; `extras` never null; listed with online lookups off too; unknown title → 404 |
 | GET | `/api/people?q=` | `[PersonCard]` (≥1 title in the library, max 20; blank q → `[]`) |
 | GET | `/api/people/{id}` | `Person` (details fetched from TMDB on first visit, with `wikidataId`, `imdbId`) with `credits` for library titles, newest first |
 | GET | `/api/people/{id}/filmography` | `[PersonFilmographyEntry]` external titles best first, cached locally; empty with lookups off; 404 unknown person |
@@ -281,6 +282,7 @@ ItemSummary {id, kind, title, year, show, season, episode, episodeTitle, duratio
              + (M6) titleId?, poster?, backdrop?, logo?, rating?, certification?, genres?: [string], matchState,
              needsReview, sortTitle (movies only: episodes sort by show, season, episode), and for episodes overview?,
              still? (image fields are relative URLs, with ?token=)
+             + (M14) extraName?, extraType? (an extra's; omitted on a film or an episode)
 ItemDetail  ItemSummary + {path(basename only), folder (the directory that holds the file), size, bitrate,
              streams:[Stream], subtitles:[{key, language,
              title, format, image:bool, url?}], playback: Playback, meta?: TitleDetail,
@@ -685,6 +687,13 @@ Svelte 5 (runes) + Vite + TypeScript, hls.js. No UI framework; small hand-writte
   list again, which makes it playable or takes it away. None, or a failed download: no button. Nothing is loaded from
   YouTube or Vimeo. Keyed by the title id: after a fixed match the old title's are gone at once. Tested by
   `lib/trailers.test.ts` and `e2e/trailers-ui.mjs`.
+- **Extras** (`components/ExtrasSection.svelte`, `lib/extras.ts`; M14, `docs/M14-EXTRAS.md`): a film's page (not an
+  episode's) and a show's list the title's extras from `GET /api/titles/{id}/extras`, after the collections, grouped
+  by type in the types' order (no heading when there is one type); a row (play icon, name, the season label for a
+  series' extra, duration) opens ply's own player on the extra (`#/play/<itemId>`), titled with the extra's own name
+  and "Type · owner" beneath (a suffix-layout extra's own name is its title, so the type stands alone). An extra plays
+  from the start, with no progress and, unlike a film, no year. None: no section. Tested by `lib/extras.test.ts` and
+  `e2e/extras-ui.mjs`.
 - Dev: `vite` proxy `/api` → `http://localhost:8420`. `npm run build` → `web/dist`, embedded by `web/embed.go`.
   Keep `web/dist/.gitkeep` so `go build` works before the first web build (`all:dist`).
 

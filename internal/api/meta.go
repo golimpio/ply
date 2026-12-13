@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -192,19 +193,30 @@ func (s *Server) handlePersonFilmography(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, out)
 }
 
+// existingTitle reads {id} and checks that it is a title in the library: it answers the
+// error itself and reports false when it is not one. The title routes that hang off a title's
+// id begin with it.
+func (s *Server) existingTitle(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	id, ok := parseID(w, r, "title")
+	if !ok {
+		return 0, false
+	}
+	if _, err := s.Store.GetTitle(r.Context(), id); errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "title not found")
+		return 0, false
+	} else if err != nil {
+		s.internalError(w, r, err)
+		return 0, false
+	}
+	return id, true
+}
+
 // handleTitleTrailers lists a title's trailers on disk (docs/M13-TRAILERS.md, "API"), played as
 // items. A title with none has its download asked for (Trailers.Ensure queues it when it can),
 // and the answer says how it goes; the trailers on disk are listed with online lookups off too.
 func (s *Server) handleTitleTrailers(w http.ResponseWriter, r *http.Request) {
-	id, ok := parseID(w, r, "title")
+	id, ok := s.existingTitle(w, r)
 	if !ok {
-		return
-	}
-	if _, err := s.Store.GetTitle(r.Context(), id); errors.Is(err, store.ErrNotFound) {
-		writeError(w, http.StatusNotFound, "title not found")
-		return
-	} else if err != nil {
-		s.internalError(w, r, err)
 		return
 	}
 	local, err := s.Store.TitleTrailers(r.Context(), id)
@@ -226,6 +238,61 @@ func (s *Server) handleTitleTrailers(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// handleTitleExtras lists a title's extras on disk (docs/M14-EXTRAS.md, "API"), in the order
+// its page groups them: by type, then by season (the series' own first), then by name. An
+// extra is a file, so it is listed with online lookups off too.
+func (s *Server) handleTitleExtras(w http.ResponseWriter, r *http.Request) {
+	id, ok := s.existingTitle(w, r)
+	if !ok {
+		return
+	}
+	rows, err := s.Store.TitleExtras(r.Context(), id)
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	sortExtras(rows)
+	out := TitleExtras{Extras: make([]LocalExtra, 0, len(rows))}
+	for _, it := range rows {
+		out.Extras = append(out.Extras, LocalExtra{ItemID: it.ID, Name: it.ExtraName, Type: it.ExtraType,
+			Season: extraSeason(it), DurationSec: it.DurationSec})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// extraSeason is the season a series' extra belongs to: nil for the series' own and for a
+// film's, which has none.
+func extraSeason(it store.Item) *int {
+	if it.Show == "" || it.Season < 0 {
+		return nil
+	}
+	return &it.Season
+}
+
+// sortExtras puts a title's extras in the order its page shows them: by type in
+// store.ExtraTypes' order, then by season (the series' own, -1, first, then ascending), then
+// by name ignoring case.
+func sortExtras(rows []store.Item) {
+	slices.SortStableFunc(rows, func(a, b store.Item) int {
+		if c := cmp.Compare(extraTypeRank(a.ExtraType), extraTypeRank(b.ExtraType)); c != 0 {
+			return c
+		}
+		if c := cmp.Compare(a.Season, b.Season); c != 0 {
+			return c
+		}
+		return cmp.Compare(strings.ToLower(a.ExtraName), strings.ToLower(b.ExtraName))
+	})
+}
+
+// extraTypeRank is a type's place among the page's groups: its index in store.ExtraTypes,
+// after them all for a type the store does not know.
+func extraTypeRank(typ string) int {
+	if i := slices.Index(store.ExtraTypes, typ); i >= 0 {
+		return i
+	}
+	return len(store.ExtraTypes)
 }
 
 // mergedPerson is the 404 of GET /api/people/{id} for a person who was merged into another:

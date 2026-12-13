@@ -201,6 +201,22 @@ type LocalTrailer struct {
 	DurationSec float64 `json:"durationSec"`
 }
 
+// TitleExtras is GET /api/titles/{id}/extras (docs/M14-EXTRAS.md, "API"): a title's extras
+// on disk, played as items, in the order its page shows them.
+type TitleExtras struct {
+	Extras []LocalExtra `json:"extras"` // never null
+}
+
+// LocalExtra is an extra file: an item a client plays as it plays a film, named and typed as
+// the page groups it.
+type LocalExtra struct {
+	ItemID      int64   `json:"itemId"`
+	Name        string  `json:"name"`
+	Type        string  `json:"type"`
+	Season      *int    `json:"season,omitempty"` // a series' season; absent for the series' own and a film's
+	DurationSec float64 `json:"durationSec"`
+}
+
 // GenreCount is an entry of GET /api/genres.
 type GenreCount struct {
 	ID    int64  `json:"id"`

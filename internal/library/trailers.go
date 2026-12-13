@@ -21,9 +21,6 @@ var (
 	reTrailerName = regexp.MustCompile(`(?i)^(.*?)(?:-| - |\.)trailer$`)
 	// reTrailerDir is the folder a film or a show keeps its trailers in.
 	reTrailerDir = regexp.MustCompile(`(?i)^trailers?$`)
-	// Plex's other extras of a film: by folder, or by the suffix of an inline name.
-	reExtraDir  = regexp.MustCompile(`(?i)^(?:behind the scenes|deleted scenes|featurettes|interviews|scenes|shorts|other)$`)
-	reExtraName = regexp.MustCompile(`(?i)-(?:behindthescenes|deleted|featurette|interview|scene|short|other)$`)
 )
 
 // baseStem is a file's name without its extension, as the OS spells it (no dots replaced).
@@ -88,20 +85,6 @@ func ShowName(root, showDir string) string {
 	return clean(dirStem(filepath.Base(showDir)))
 }
 
-// isPlexExtra reports whether path is one of a film's other extras (a featurette, a deleted
-// scene, ...) in a films root: those are not films, and are not indexed. In a shows root they
-// stay episodes 0 (reExtrasDir).
-func isPlexExtra(r Root, path string) bool {
-	if r.Kind != KindMovies {
-		return false
-	}
-	if reExtraName.MatchString(baseStem(path)) {
-		return true
-	}
-	dir := filepath.Dir(path)
-	return reExtraDir.MatchString(filepath.Base(dir)) && filepath.Clean(filepath.Dir(dir)) != filepath.Clean(r.Path)
-}
-
 // ErrNotInRoot is IndexFile's answer for a file no library folder holds.
 var ErrNotInRoot = errors.New("library: the file is in no library folder")
 
@@ -137,7 +120,7 @@ func (s *Scanner) IndexFile(ctx context.Context, path string) (int64, error) {
 		return 0, fmt.Errorf("library: %s has no video stream", path)
 	}
 	s.fireChanged()
-	if ParseNameIn(root, path).Kind != store.KindTrailer { // a trailer is not matched, nor its subtitles read
+	if store.Listed(ParseNameIn(root, path).Kind) { // a trailer or an extra is not matched, nor its subtitles read
 		s.notify([]int64{id}, nil)
 	}
 	return id, nil

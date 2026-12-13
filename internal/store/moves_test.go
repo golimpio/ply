@@ -65,6 +65,87 @@ func TestMoveItemKeepsIdAndWhatHangsOffIt(t *testing.T) {
 	}
 }
 
+// A move writes what the new path says about an aside too: a renamed extra takes its new
+// name, and one moved into another film's folder belongs to that film (its old owner no
+// longer lists it). A trailer's owner_dir follows it the same way.
+func TestMoveItemWritesAsideFields(t *testing.T) {
+	s, _ := openTemp(t)
+	ctx := context.Background()
+	_, heat := linkedMovie(t, s, "/m/Heat (1995)/Heat (1995).mkv", "Heat", 1995, 949)
+	_, alien := linkedMovie(t, s, "/m/Alien (1979)/Alien (1979).mkv", "Alien", 1979, 348)
+	ex := addExtra(t, s, &Item{Kind: KindExtra, Title: "Heat", Year: 1995, OwnerDir: "/m/Heat (1995)",
+		ExtraType: ExtraFeaturette, ExtraName: "x", Path: "/m/Heat (1995)/Featurettes/x.mkv",
+		Root: "/m", Size: 10, MTime: 5, Container: "mkv", DurationSec: 120})
+	tr := addTrailer(t, s, trailerAt("/m/Heat (1995)/Heat (1995)-trailer.mp4", "/m/Heat (1995)", "Heat", 1995, ""))
+	if got := extraIDs(t, s, heat); len(got) != 1 || got[0] != ex {
+		t.Fatalf("control: Heat's extras = %v, want [%d]", got, ex)
+	}
+	if got := trailerIDs(t, s, heat); len(got) != 1 || got[0] != tr {
+		t.Fatalf("control: Heat's trailers = %v, want [%d]", got, tr)
+	}
+
+	// Renamed in its folder: the extra takes the new name and keeps its type.
+	renamed := &Item{Kind: KindExtra, Title: "Heat", Year: 1995, OwnerDir: "/m/Heat (1995)",
+		ExtraType: ExtraFeaturette, ExtraName: "Making of", Path: "/m/Heat (1995)/Featurettes/Making of.mkv",
+		Root: "/m", Size: 10, MTime: 6}
+	if err := s.MoveItem(ctx, ex, renamed); err != nil {
+		t.Fatal(err)
+	}
+	if e, err := s.GetEntry(ctx, ex); err != nil || e.Item.ExtraName != "Making of" || e.Item.ExtraType != ExtraFeaturette {
+		t.Fatalf("after the rename: %+v, %v; want the extra \"Making of\"", e.Item, err)
+	}
+
+	// Moved into another film's folder: that title lists it, and Heat does not.
+	moved := *renamed
+	moved.Path = "/m/Alien (1979)/Featurettes/Making of.mkv"
+	moved.OwnerDir, moved.Title, moved.Year = "/m/Alien (1979)", "Alien", 1979
+	if err := s.MoveItem(ctx, ex, &moved); err != nil {
+		t.Fatal(err)
+	}
+	if got := extraIDs(t, s, alien); len(got) != 1 || got[0] != ex {
+		t.Errorf("Alien's extras = %v, want [%d]", got, ex)
+	}
+	if got := extraIDs(t, s, heat); len(got) != 0 {
+		t.Errorf("Heat's extras = %v, want none (moved away)", got)
+	}
+
+	// A trailer moved to another film's folder follows its owner too.
+	trMoved := &Item{Kind: KindTrailer, Title: "Alien", Year: 1979, OwnerDir: "/m/Alien (1979)",
+		Path: "/m/Alien (1979)/Alien (1979)-trailer.mp4", Root: "/m", Size: 10, MTime: 7}
+	if err := s.MoveItem(ctx, tr, trMoved); err != nil {
+		t.Fatal(err)
+	}
+	if got := trailerIDs(t, s, alien); len(got) != 1 || got[0] != tr {
+		t.Errorf("Alien's trailers = %v, want [%d]", got, tr)
+	}
+	if got := trailerIDs(t, s, heat); len(got) != 0 {
+		t.Errorf("Heat's trailers = %v, want none (moved away)", got)
+	}
+
+	// A file that becomes an extra takes its owner and extra fields too (the move changes
+	// its kind, the other branch of MoveItem).
+	loose, looseTitle := linkedMovie(t, s, "/m/Loose (2000)/Loose (2000).mkv", "Loose", 2000, 100)
+	if _, err := s.GetEntry(ctx, loose); err != nil {
+		t.Fatalf("control: the loose film is there: %v", err)
+	}
+	asExtra := &Item{Kind: KindExtra, Title: "Heat", Year: 1995, OwnerDir: "/m/Heat (1995)",
+		ExtraType: ExtraFeaturette, ExtraName: "Loose Making",
+		Path: "/m/Heat (1995)/Featurettes/Loose Making.mkv", Root: "/m", Size: 10, MTime: 8}
+	if err := s.MoveItem(ctx, loose, asExtra); err != nil {
+		t.Fatal(err)
+	}
+	if e, err := s.GetEntry(ctx, loose); err != nil || e.Item.Kind != KindExtra ||
+		e.Item.OwnerDir != "/m/Heat (1995)" || e.Item.ExtraType != ExtraFeaturette || e.Item.ExtraName != "Loose Making" {
+		t.Errorf("a film moved into an extras folder: %+v, %v; want the extra's owner and fields", e.Item, err)
+	}
+	if got := extraIDs(t, s, heat); len(got) != 1 || got[0] != loose {
+		t.Errorf("Heat's extras = %v, want only the film that became one ([%d])", got, loose)
+	}
+	if files, err := s.TitleFiles(ctx, looseTitle); err != nil || len(files) != 0 {
+		t.Errorf("the title the film left has files %+v, %v; want none", files, err)
+	}
+}
+
 func TestFingerprints(t *testing.T) {
 	ctx := context.Background()
 	s, err := Open(filepath.Join(t.TempDir(), "ply.db"))

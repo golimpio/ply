@@ -94,12 +94,14 @@ import SwiftUI
 
     var shownPosition: Double { scrubPosition ?? position }
 
-    /// A film's name, or an episode's code and name, for the controls' title.
-    var title: String {
-        guard let item = playback.itemDetail?.item else { return "" }
-        guard item.isEpisode else { return item.title }
+    /// A film's name (an extra's own name), or an episode's code and name, for the controls' title.
+    static func title(of item: Item?) -> String {
+        guard let item else { return "" }
+        guard item.isEpisode else { return item.playerTitle }
         return Format.facts(item.episodeCode, item.episodeTitle ?? item.title)
     }
+
+    var title: String { Self.title(of: playback.itemDetail?.item) }
 
     func togglePlay() {
         if isPlaying { playback.pause() } else { playback.resume() }

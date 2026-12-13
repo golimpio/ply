@@ -183,7 +183,7 @@ func (s *Store) UpsertFlagFolder(ctx context.Context, path, kind, guess string) 
 
 // CountItemsByRoot returns the number of films and episodes under each root that has any.
 func (s *Store) CountItemsByRoot(ctx context.Context) (map[string]int, error) {
-	rows, err := s.ro.QueryContext(ctx, `SELECT root, COUNT(*) FROM items WHERE kind <> ? GROUP BY root`, KindTrailer)
+	rows, err := s.ro.QueryContext(ctx, `SELECT root, COUNT(*) FROM items WHERE `+listedSQL("kind")+` GROUP BY root`)
 	if err != nil {
 		return nil, err
 	}
@@ -255,7 +255,8 @@ func (s *Store) ItemsBelow(ctx context.Context, dir string) ([]RootItem, error) 
 
 func (s *Store) rootItems(ctx context.Context, where string, args ...any) ([]RootItem, error) {
 	rows, err := s.ro.QueryContext(ctx, `
-		SELECT id, path, root, added_at, kind, title, year, show, season, episode, needs_review, owner_dir
+		SELECT id, path, root, added_at, kind, title, year, show, season, episode, needs_review, owner_dir,
+			extra_type, extra_name
 		FROM items `+where+` ORDER BY id`, args...)
 	if err != nil {
 		return nil, err
@@ -265,7 +266,7 @@ func (s *Store) rootItems(ctx context.Context, where string, args ...any) ([]Roo
 	for rows.Next() {
 		var it RootItem
 		if err := rows.Scan(&it.ID, &it.Path, &it.Root, &it.AddedAt, &it.Kind, &it.Title, &it.Year, &it.Show, &it.Season,
-			&it.Episode, &it.NeedsReview, &it.OwnerDir); err != nil {
+			&it.Episode, &it.NeedsReview, &it.OwnerDir, &it.ExtraType, &it.ExtraName); err != nil {
 			return nil, err
 		}
 		out = append(out, it)
@@ -410,10 +411,12 @@ func (s *Store) RestoreArchived(ctx context.Context, itemID int64, path string, 
 		}
 		if archivedSize == size && progressAt != 0 {
 			// The item may already have progress (it was played since it came back):
-			// that is newer.
+			// that is newer. An aside (a trailer, an extra) takes none: a file that came
+			// back as one is dropped from Continue Watching, as a reclassification drops
+			// the progress of the item it turns into an aside.
 			if _, err := tx.ExecContext(ctx, `
 				INSERT INTO progress (item_id, position_sec, duration_sec, watched_at, play_count, updated_at)
-				SELECT id, ?, ?, ?, ?, ? FROM items WHERE id = ?
+				SELECT id, ?, ?, ?, ?, ? FROM items WHERE id = ? AND `+listedSQL("kind")+`
 				ON CONFLICT (item_id) DO NOTHING`, position, duration, watchedAt, playCount, progressAt, itemID); err != nil {
 				return err
 			}
@@ -527,23 +530,26 @@ func (s *Store) ArchivedProgress(ctx context.Context) (map[string]bool, error) {
 // that come from its path.
 type ParsedRow struct {
 	ID          int64
-	Kind        string // KindMovie | KindEpisode | KindTrailer
+	Kind        string // KindMovie | KindEpisode | KindTrailer | KindExtra
 	Title       string
 	Year        int
 	Show        string
 	Season      int
 	Episode     int
 	NeedsReview bool   // an episode with no number in its name
-	OwnerDir    string // a trailer's: the folder of its film or show
+	OwnerDir    string // a trailer's or an extra's: the folder of its film or show
+	ExtraType   string // an extra's: one of ExtraTypes
+	ExtraName   string // an extra's: the name its clients show
 }
 
 // SetParsed stores a new reading of items' names, for when their folder's type
-// changed. Per item it replaces kind, title, year, show, season and episode and
-// applies the rules for matches: a match that is not manual is cleared (the item
-// goes back to pending, due at once, with NeedsReview as given), and a manual one
-// is dropped when its TMDB title no longer fits the item's kind (a movie's title
-// on an episode, or the other way round). A manual match that fits is kept as it
-// is.
+// changed. Per item it replaces kind, title, year, show, season and episode, and an
+// aside's owner_dir, extra_type and extra_name. It applies the rules for matches: a
+// match that is not manual is cleared (the item goes back to pending, due at once, with
+// NeedsReview as given — masked for a trailer or an extra, which is never on the review
+// list), and a manual one is dropped when its TMDB title no longer fits the item's kind
+// (a movie's title on an episode, or the other way round). A manual match that fits is
+// kept as it is.
 //
 // An episode's match is its show's: for every show the items had before and
 // have now, the series row is cleared when it is not manual, and removed when no
@@ -563,7 +569,7 @@ type ParsedRow struct {
 // until PruneMetadata, if the call does not get to its end.)
 func (s *Store) SetParsed(ctx context.Context, rows []ParsedRow) error {
 	for _, r := range rows {
-		if r.Kind != KindMovie && r.Kind != KindEpisode && r.Kind != KindTrailer {
+		if r.Kind != KindMovie && r.Kind != KindEpisode && r.Kind != KindTrailer && r.Kind != KindExtra {
 			return fmt.Errorf("store: item kind %q", r.Kind)
 		}
 	}
@@ -775,21 +781,22 @@ func setParsedRow(ctx context.Context, tx *sql.Tx, r ParsedRow, now int64, shows
 		reset = `, title_id = NULL, match_state = ?, needs_review = ?, match_score = 0,
 			match_attempts = 0, next_attempt_at = 0`
 	}
-	args := []any{r.Kind, r.Title, r.Year, r.Show, r.Season, r.Episode, r.OwnerDir, now}
+	args := []any{r.Kind, r.Title, r.Year, r.Show, r.Season, r.Episode, r.OwnerDir, r.ExtraType, r.ExtraName, now}
 	if !keep {
-		// A trailer is never matched on its own: its title is its owner's (TitleTrailers).
+		// A trailer or an extra is never matched on its own: its title is its owner's
+		// (TitleTrailers, TitleExtras).
 		state := MatchPending
-		if r.Kind == KindTrailer {
+		if !Listed(r.Kind) {
 			state = MatchDisabled
 		}
-		args = append(args, state, r.NeedsReview && r.Kind != KindTrailer)
+		args = append(args, state, r.NeedsReview && Listed(r.Kind))
 	}
 	if _, err = tx.ExecContext(ctx, `
 		UPDATE items SET kind = ?, title = ?, year = ?, show = ?, season = ?, episode = ?, owner_dir = ?,
-			updated_at = ?`+reset+` WHERE id = ?`, append(args, r.ID)...); err != nil {
+			extra_type = ?, extra_name = ?, updated_at = ?`+reset+` WHERE id = ?`, append(args, r.ID)...); err != nil {
 		return err
 	}
-	if r.Kind == KindTrailer && oldKind != KindTrailer { // a trailer has no progress
+	if !Listed(r.Kind) && Listed(oldKind) { // an aside has no progress
 		_, err = tx.ExecContext(ctx, `DELETE FROM progress WHERE item_id = ?`, r.ID)
 	}
 	return err

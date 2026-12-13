@@ -1,7 +1,6 @@
 # M14: Extras
 
-Status: **draft, 2026-12-13.** The decisions below are proposed defaults; the owner confirms them before building
-(see "Decisions to confirm"). Plan: `docs/superpowers/plans/2026-12-13-m14-extras.md`.
+Status: **built, 2026-12-13.** Plan: `docs/superpowers/plans/2026-12-13-m14-extras.md`.
 
 M13 made trailers files of the library, played by ply's own player. Every other extra (featurettes, deleted scenes,
 behind the scenes, interviews...) was a non-goal: in a films folder it is skipped and never indexed
@@ -34,7 +33,7 @@ the title's page; ply should too.
   episode; "Trailer Park Boys S01E01" stays an episode.
 - A Specials (season 0) episode becomes an extra. `Specials/` is a Season folder, not an extras folder.
 
-## Decisions to confirm (proposed defaults)
+## Decisions taken
 1. **A new item kind `extra`**, not a reuse of `trailer` and not a separate table: the player, direct play,
    transcoding, HLS and the iOS player work unchanged (M13's reasoning).
 2. **The `Trailer` button stays as it is.** Trailers are not repeated in the Extras list.
@@ -67,10 +66,23 @@ Folder names match case-insensitively and with `.`/`_` read as spaces (`Behind.T
     for a trailer in `Trailers/`. An extras folder straight in a films root is nobody's: an extra with OwnerDir `""`,
     never listed (as a `Trailers/` folder there).
   - Series: anywhere below the series' folder (`ShowDir`), at the series level or in a Season folder.
-- **Plex suffix.** The stem ends in one of the suffixes (`-featurette`, ...): `reExtraName` today, no space before the
-  dash. Owner as an inline trailer's: the file's folder, Title/Year from the text before the suffix. In a film's own
-  folder the owner is found whatever they say (as for trailers); in a shared folder only a name that is the film's
-  attaches (Plex wants extras in a film's own folder anyway).
+  - A root is never its own extras folder, for films and for shows (IR2): a shows root `/tv/Extras` (the show's own
+    folder) keeps `/tv/Extras/Extras.S01E01.mkv` as episode 1 of "Extras", and `/tv/Extras/Featurettes/z.mkv` is still
+    a featurette of it. A show's folder named like an extras folder also keeps its numbered episodes when it is the
+    only folder below the root (`/tv` + `/tv/Extras/Extras.S01E01.mkv`).
+  - At a **films root**, the direct parent names `Scenes`, `Shorts`, `Other`, `Extras`, `Extra` and `Bonus` are film
+    folders, not extras folders (IR1): `/m/Shorts/My Short (2020).mkv` is the film "My Short" (2020) and
+    `/m/Extras/x.mkv` the film "x" — reading them as extras would make every film in them invisible. The unambiguous
+    dumps `Featurettes`, `Behind The Scenes`, `Deleted Scenes` and `Interviews` stay extras folders there, so
+    `/m/Featurettes/x.mkv` is nobody's extra (Review Focus 5). Inside a title's own folder
+    (`/m/Heat (1995)/Shorts/…`) all seven are extras folders.
+- **Plex suffix.** The stem ends in one of the suffixes (`-featurette`, ...): `reExtraName` today, normally with no
+  space before the dash but lenient about it — whatever comes before the suffix is the name's text, so
+  `Heat (1995) - Featurette.mkv` matches too (and the space is cleaned away). Owner as an inline trailer's: the file's
+  folder, Title/Year from the text before the suffix. In a film's own folder the owner is found whatever they say (as
+  for trailers); in a shared folder only a name that is the film's attaches (Plex wants extras in a film's own folder
+  anyway). For a series, a numbered episode wins (IR3): `Show.S01E05-The-Interview.mkv` is episode 5, never a suffix
+  extra, as a marker word does not make one an extra either.
 - **Scene style.** A marker of the table appears as whole words in the stem, and:
   - Films: the stem has a year (`parseMovie` finds one) and the marker comes **after** the year:
     `Heat.1995.Featurette.Making.Heat.1080p.mkv` is an extra of Heat (1995); `Extras (2005).mkv` is a film.
@@ -90,13 +102,15 @@ Folder names match case-insensitively and with `.`/`_` read as spaces (`Behind.T
 - Migration `022_extras.sql` (the next free number when built): `items.kind` gains `extra` (the table is rebuilt as
   `019_trailers.sql` did, every index kept) and two columns: `extra_type TEXT NOT NULL DEFAULT ''` and
   `extra_name TEXT NOT NULL DEFAULT ''`.
-- An extra row is like a trailer row: `title_id` NULL, `match_state` `disabled`, `needs_review` 0, no progress. Its
-  owner is found on read, by the same rules as a trailer's (`TitleTrailers`): the two share one query.
+- An extra row is like a trailer row: `title_id` NULL, `needs_review` 0, no progress. A new aside row is inserted
+  `pending` and is never matched (`Listed` and every queue are the listed kinds'). A row read again into an extra
+  from an episode or a film is reclassified `disabled` by `SetParsed`. Its owner is found on read, by the same rules
+  as a trailer's (`TitleTrailers`): the two share one query.
 - One predicate says which kinds are listed (`movie`, `episode`). Every place that excludes trailers today
   (`kind <> 'trailer'`, `== KindTrailer`) uses it, so extras are excluded in the same places with no second list.
 - **Reclassifying.** Films' extras were never indexed: the next scan finds them as new files. Rows of files that are
   extras by the rules above but were indexed as episodes (episode 0) or versions of a film (scene style) become extras
-  when the typed folders are read again once (`m14.extras`, as `m13.trailers`).
+  when the typed folders are read again once (`m14.extras` is live, as `m13.trailers`).
 
 ## API
 `GET /api/titles/{id}/extras`:
@@ -109,7 +123,8 @@ Folder names match case-insensitively and with `.`/`_` read as spaces (`Behind.T
 ```
 - Sorted by type in the table's order, then season (series' own first, then ascending), then name.
 - `season` is present for a series' extra that belongs to a season, absent otherwise. `extras` is never null.
-- Listed with online lookups on or off (they are files). Unknown title → 404. No store → 503, as other title routes.
+- Listed with online lookups on or off (they are files). Unknown title → 404; a store error → 500, as trailers: the
+  store is mandatory (`Options.Store`), every title route dereferences it, so there is no 503.
 - The item JSON (`ItemSummary`, `GET /api/items/{id}`) gains `extraName` and `extraType` for an extra, so the player
   can title it.
 
@@ -120,7 +135,8 @@ Folder names match case-insensitively and with `.`/`_` read as spaces (`Behind.T
   ("Season 3", "Specials" for 0), duration (`formatDuration`). A row is a link to the player (`href.play(itemId)`).
   No extras → no section.
 - **Player.** Title the extra's name; subtitle "<type label in the singular> · <owner title>"
-  ("Featurette · Sherlock"). No progress is saved (the store already refuses it).
+  ("Featurette · Sherlock"). A suffix-layout extra's title is its own name, so there the type label stands alone
+  ("Featurette") rather than repeating the owner. No progress is saved (the store already refuses it).
 - **iOS and tvOS.** An `ExtrasSection` view in `ItemDetailView` (films) and `ShowView`, after the credits, same
   grouping and rows; a tap plays through `model.play(PlayRequest(itemId:startSec: 0), in: playbackScene)`. Now
   Playing shows the type label as the artist, as "Trailer" does.

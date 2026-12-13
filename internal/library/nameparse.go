@@ -27,8 +27,13 @@ type Parsed struct {
 	// name has no episode number: it is episode 0, and a person should look.
 	NeedsReview bool
 
-	// OwnerDir is a trailer's: the folder of its film or show (see trailerOf).
+	// OwnerDir is a trailer's or an extra's: the folder of its film or show (see trailerOf
+	// and extraOf).
 	OwnerDir string
+
+	// An extra's: the type (one of store.ExtraTypes) and the name its clients show.
+	ExtraType string
+	ExtraName string
 }
 
 var (
@@ -183,6 +188,9 @@ func ParseNameIn(r Root, path string) Parsed {
 	if p, ok := trailerOf(r, path); ok {
 		return p
 	}
+	if p, ok := extraOf(r, path); ok {
+		return p
+	}
 	switch r.Kind {
 	case KindMovies:
 		return parseMovieIn(r.Path, path)
@@ -284,10 +292,10 @@ func parseEpisodeIn(root, path string) Parsed {
 	dirs, under := dirsBelow(root, path)
 	em, found := matchEpisode(fileStem(path))
 
-	// An episode with no number is for a person to look at, unless it is in a folder
-	// of extras: those files are not episodes, and have no number to find.
+	// An episode with no number is for a person to look at (extras never get here: extraOf
+	// reads them).
 	p := Parsed{Kind: store.KindEpisode, Title: em.title, Season: em.season, Episode: em.episode,
-		NeedsReview: !found && !slices.ContainsFunc(dirs, isExtrasDir)}
+		NeedsReview: !found}
 	if !em.hasSeason {
 		p.Season = 1
 		for _, dir := range slices.Backward(dirs) {
@@ -321,12 +329,6 @@ func rootShow(root string) string {
 }
 
 func isSeasonDir(name string) bool { return reSeasonDir.MatchString(clean(dirStem(name))) }
-
-// reExtrasDir names the folders that hold what is not an episode of the show:
-// extras, featurettes, behind the scenes.
-var reExtrasDir = regexp.MustCompile(`(?i)^(?:extras?|featurettes?|behind the scenes|deleted scenes|interviews?|scenes|shorts|other)$`)
-
-func isExtrasDir(name string) bool { return reExtrasDir.MatchString(clean(dirStem(name))) }
 
 // seasonOfDir reads the season from a "Season 2", "S2" or "Specials" folder
 // name; Specials is season 0.

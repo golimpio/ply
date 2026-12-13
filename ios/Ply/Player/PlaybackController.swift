@@ -545,31 +545,43 @@ enum PlaybackEnd {
 
         let titleItem = AVMutableMetadataItem()
         titleItem.identifier = .commonIdentifierTitle
-        titleItem.value = (item.isEpisode ? (item.episodeTitle ?? item.title) : item.title) as (NSCopying & NSObjectProtocol)
+        titleItem.value = Self.nowPlayingTitle(item) as (NSCopying & NSObjectProtocol)
         metadata.append(titleItem)
 
         let artistItem = AVMutableMetadataItem()
         artistItem.identifier = .commonIdentifierArtist
-        artistItem.value = (item.isEpisode ? (item.show ?? "") : item.isTrailer ? "Trailer" : item.year.map(String.init) ?? "") as (NSCopying & NSObjectProtocol)
+        artistItem.value = Self.nowPlayingArtist(item) as (NSCopying & NSObjectProtocol)
         metadata.append(artistItem)
 
         playerItem.externalMetadata = metadata
+    }
+
+    /// What Now Playing calls the file: an episode's own title, an extra's name, else the title.
+    nonisolated static func nowPlayingTitle(_ item: Item) -> String {
+        if item.isEpisode { return item.episodeTitle ?? item.title }
+        return item.playerTitle
+    }
+
+    /// Who Now Playing says it is: an episode's show, an extra's type label ("Featurette"), "Trailer",
+    /// else the year.
+    nonisolated static func nowPlayingArtist(_ item: Item) -> String {
+        if item.isEpisode { return item.show ?? "" }
+        if item.isExtra { return ExtraLabels.one(item.extraType ?? "") }
+        if item.isTrailer { return "Trailer" }
+        return item.year.map(String.init) ?? ""
     }
 
     private func updateNowPlayingInfo() {
         guard let detail = item else { return }
         let item = detail.item
         var info = [String: Any]()
-        info[MPMediaItemPropertyTitle] = item.isEpisode ? (item.episodeTitle ?? item.title) : item.title
-        if item.isEpisode {
-            info[MPMediaItemPropertyArtist] = item.show ?? ""
-            if let code = item.episodeCode {
-                info[MPMediaItemPropertyAlbumTitle] = code
-            }
-        } else if item.isTrailer {
-            info[MPMediaItemPropertyArtist] = "Trailer"
-        } else if let year = item.year {
-            info[MPMediaItemPropertyArtist] = String(year)
+        info[MPMediaItemPropertyTitle] = Self.nowPlayingTitle(item)
+        let artist = Self.nowPlayingArtist(item)
+        if !artist.isEmpty {
+            info[MPMediaItemPropertyArtist] = artist
+        }
+        if item.isEpisode, let code = item.episodeCode {
+            info[MPMediaItemPropertyAlbumTitle] = code
         }
         let dur = item.durationSec > 0 ? item.durationSec : (player.currentItem?.duration.seconds ?? 0)
         if dur > 0 && dur.isFinite {

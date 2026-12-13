@@ -48,6 +48,92 @@ func TestMigration019KeepsItemsAndAllowsTrailer(t *testing.T) {
 	}
 }
 
+// Version 22 on a database of version 21: items keep their rows, ids and what refers to
+// them (a trailer's owner, match and state included), the extra kind is allowed with its
+// two columns, and the five indexes are back.
+func TestMigration022KeepsItemsAndAllowsExtra(t *testing.T) {
+	old, path := openAtVersion(t, 21)
+	for _, q := range []string{
+		`INSERT INTO titles (id, kind, tmdb_id, title, created_at, updated_at) VALUES (9, 'movie', 949, 'Heat', 1, 1)`,
+		`INSERT INTO items (id, kind, title, path, root, size, mtime, added_at, updated_at) VALUES (7, 'movie', 'Heat', '/m/Heat.mkv', '/m', 1, 1, 1, 1)`,
+		`INSERT INTO progress (item_id, position_sec, duration_sec, updated_at) VALUES (7, 60, 120, 1)`,
+		`INSERT INTO streams (item_id, idx, type, codec) VALUES (7, 0, 'video', 'h264')`,
+		`INSERT INTO keyframes (item_id, times) VALUES (7, x'0000000000000000')`,
+		`INSERT INTO subtitles_external (item_id, path, language, format) VALUES (7, '/m/Heat.srt', 'eng', 'srt')`,
+		// A trailer as version 21 stored it: its owner folder, the title it was matched to, and
+		// the state a matched aside has. None of the three may be lost in the rebuild.
+		`INSERT INTO items (kind, title, path, root, size, mtime, added_at, updated_at, owner_dir, title_id, match_state)
+			VALUES ('trailer', 'Heat', '/m/Heat (1995)/Heat (1995)-trailer.mp4', '/m', 2, 2, 2, 2, '/m/Heat (1995)', 9, 'disabled')`,
+	} {
+		if _, err := old.rw.Exec(q); err != nil {
+			t.Fatal(q, err)
+		}
+	}
+	// Control: version 21 takes the trailer above and not an extra.
+	if _, err := old.rw.Exec(`INSERT INTO items (kind, path, root, size, mtime, added_at, updated_at) VALUES ('extra', '/m/x-extra.mkv', '/m', 1, 1, 1, 1)`); err == nil {
+		t.Fatal("control: version 21 takes kind extra")
+	}
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ctx := context.Background()
+	e, err := s.GetEntry(ctx, 7)
+	if err != nil || e.Item.Title != "Heat" || len(e.Streams) != 1 || len(e.External) != 1 || e.Progress == nil {
+		t.Fatalf("item 7 after the migration: %+v, %v", e, err)
+	}
+	if e.Item.OwnerDir != "" || e.Item.ExtraType != "" || e.Item.ExtraName != "" {
+		t.Errorf("the new columns of an old row = %q, %q, %q; want empty", e.Item.OwnerDir, e.Item.ExtraType, e.Item.ExtraName)
+	}
+	var (
+		ownerDir, state string
+		trailerTitle    int64
+	)
+	if err := s.ro.QueryRow(`SELECT owner_dir, COALESCE(title_id, 0), match_state FROM items WHERE path = ?`,
+		"/m/Heat (1995)/Heat (1995)-trailer.mp4").Scan(&ownerDir, &trailerTitle, &state); err != nil {
+		t.Fatalf("the trailer after the migration: %v", err)
+	}
+	if ownerDir != "/m/Heat (1995)" || trailerTitle != 9 || state != MatchDisabled {
+		t.Errorf("the trailer's owner_dir, title_id, match_state = %q, %d, %q; want /m/Heat (1995), 9, disabled",
+			ownerDir, trailerTitle, state)
+	}
+	if e, err := s.GetEntry(ctx, 7); err != nil || e.Item.OwnerDir != "" {
+		t.Errorf("the film's owner_dir = %q, %v; want empty", e.Item.OwnerDir, err)
+	}
+	var keyframes int
+	if err := s.ro.QueryRow(`SELECT COUNT(*) FROM keyframes WHERE item_id = 7`).Scan(&keyframes); err != nil || keyframes != 1 {
+		t.Errorf("keyframes of item 7: %d, %v", keyframes, err)
+	}
+	for _, idx := range []string{"items_root", "items_browse", "items_title", "items_match", "items_fingerprint"} {
+		var n int
+		if err := s.ro.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = ?`, idx).Scan(&n); err != nil || n != 1 {
+			t.Errorf("index %s: %d, %v", idx, n, err)
+		}
+	}
+	if _, err := s.rw.Exec(`INSERT INTO items (kind, path, root, size, mtime, added_at, updated_at) VALUES ('extra', '/m/x-extra.mkv', '/m', 1, 1, 1, 1)`); err != nil {
+		t.Errorf("an extra: %v", err)
+	}
+	if _, err := s.rw.Exec(`INSERT INTO items (kind, path, root, size, mtime, added_at, updated_at) VALUES ('clip', '/m/c.mp4', '/m', 1, 1, 1, 1)`); err == nil {
+		t.Error("a clip was taken")
+	}
+	// Everything keys on the path, and the rebuild must not have lost the UNIQUE constraint.
+	if _, err := s.rw.Exec(`INSERT INTO items (kind, path, root, size, mtime, added_at, updated_at)
+		VALUES ('movie', '/m/Heat.mkv', '/m', 1, 1, 1, 1)`); err == nil {
+		t.Error("a second row with a taken path was taken: path is no longer UNIQUE")
+	}
+	// 021 ran ANALYZE, and the rebuild in 022 dropped the statistics with the old table:
+	// 022 ANALYZEs too, so that the planner keeps seeking path instead of scanning by kind
+	// (the per-aside film probes).
+	var stats int
+	if err := s.ro.QueryRow(`SELECT COUNT(*) FROM sqlite_stat1 WHERE tbl = 'items'`).Scan(&stats); err != nil || stats == 0 {
+		t.Errorf("items' planner statistics = %d rows, %v; want some (022 must ANALYZE, as 021 does)", stats, err)
+	}
+}
+
 func trailerAt(path, ownerDir, title string, year int, show string) *Item {
 	return &Item{Kind: KindTrailer, Title: title, Year: year, Show: show, OwnerDir: ownerDir, Path: path,
 		Root: "/media", Size: 10, MTime: 5, Container: "mp4", DurationSec: 120}

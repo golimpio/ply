@@ -49,33 +49,6 @@ func TestTrailerOf(t *testing.T) {
 	}
 }
 
-func TestIsPlexExtra(t *testing.T) {
-	m, tv := Root{Path: "/m", Kind: KindMovies}, Root{Path: "/tv", Kind: KindShows}
-	for _, p := range []string{"Featurettes/a.mkv", "Behind The Scenes/a.mkv", "Deleted Scenes/a.mkv", "Interviews/a.mkv",
-		"Scenes/a.mkv", "Shorts/a.mkv", "Other/a.mkv", "x-featurette.mkv", "x-behindthescenes.mkv", "x-deleted.mkv",
-		"x-interview.mkv", "x-scene.mkv", "x-short.mkv", "x-other.mkv"} {
-		if !isPlexExtra(m, "/m/Film (2000)/"+p) {
-			t.Errorf("%s is not an extra", p)
-		}
-	}
-	for _, p := range []string{"/m/Film (2000)/Film (2000).mkv", "/m/Film (2000)/Film (2000)-trailer.mp4",
-		"/m/Film (2000)/Trailers/t.mp4", "/m/Short Cuts (1993).mkv", "/m/Other People (2016)/Other People (2016).mkv"} {
-		if isPlexExtra(m, p) {
-			t.Errorf("%s is an extra", p)
-		}
-	}
-	if isPlexExtra(tv, "/tv/Show/Featurettes/a.mkv") {
-		t.Error("a shows folder's extras are its episodes 0")
-	}
-}
-
-func TestShowExtrasStayEpisodeZero(t *testing.T) {
-	p := ParseNameIn(Root{Path: "/tv", Kind: KindShows}, "/tv/Show/Deleted Scenes/a.mkv")
-	if p.Kind != store.KindEpisode || p.Episode != 0 || p.NeedsReview || p.Show != "Show" {
-		t.Errorf("a deleted scene: %+v", p)
-	}
-}
-
 func TestShowDir(t *testing.T) {
 	for path, want := range map[string]string{
 		"/tv/The Wire/Season 1/x.mkv": "/tv/The Wire",
@@ -97,24 +70,60 @@ func kindOf(e *env, path string) (kind, owner string) {
 	return kind, owner
 }
 
-// A film's folder with two versions, its trailer and a featurette: two films, one trailer.
-func TestScanIndexesTrailersAndSkipsExtras(t *testing.T) {
-	e := newEnv(t)
-	root := filepath.Join(t.TempDir(), "Movies")
-	dir := filepath.Join(root, "Film (2000)")
-	for _, f := range []string{"Film (2000) - 1080p.mkv", "Film (2000) - 4K.mkv", "Film (2000)-trailer.mp4", "Featurettes/f.mkv"} {
-		write(t, filepath.Join(dir, f), f)
-	}
-	e.setRoots(movies(root))
-	if n := e.countRaw(`SELECT COUNT(*) FROM items WHERE kind = 'movie'`); n != 2 {
-		t.Errorf("films: %d, want 2", n)
-	}
-	if kind, owner := kindOf(e, filepath.Join(dir, "Film (2000)-trailer.mp4")); kind != store.KindTrailer || owner != dir {
-		t.Errorf("the trailer: %s, %s", kind, owner)
-	}
-	if n := e.countRaw(`SELECT COUNT(*) FROM items WHERE path = ?`, filepath.Join(dir, "Featurettes/f.mkv")); n != 0 {
-		t.Errorf("the featurette is indexed")
-	}
+// A film's folder with one version, its trailer and a featurette: one film, one
+// trailer and one extra. A series' scene-style extra is an extra too, never an episode
+// for review.
+func TestScanIndexesExtras(t *testing.T) {
+	t.Run("films", func(t *testing.T) {
+		e := newEnv(t)
+		root := filepath.Join(t.TempDir(), "Movies")
+		dir := filepath.Join(root, "Heat (1995)")
+		for _, f := range []string{"Heat (1995) - 1080p.mkv", "Heat (1995)-trailer.mp4", "Featurettes/f.mkv"} {
+			write(t, filepath.Join(dir, f), f)
+		}
+		e.setRoots(movies(root))
+		if n := e.countRaw(`SELECT COUNT(*) FROM items WHERE kind = 'movie'`); n != 1 {
+			t.Errorf("films: %d, want 1", n)
+		}
+		if kind, owner := kindOf(e, filepath.Join(dir, "Heat (1995)-trailer.mp4")); kind != store.KindTrailer || owner != dir {
+			t.Errorf("the trailer: %s, %s", kind, owner)
+		}
+		featurette := filepath.Join(dir, "Featurettes/f.mkv")
+		if kind, owner := kindOf(e, featurette); kind != store.KindExtra || owner != dir {
+			t.Errorf("the featurette: %s, %s; want an extra of %s", kind, owner, dir)
+		}
+		if owner, typ, name := extraRow(e, featurette); owner != dir || typ != store.ExtraFeaturette || name != "f" {
+			t.Errorf("the featurette = %q, %q of %q", typ, name, owner)
+		}
+	})
+
+	t.Run("series", func(t *testing.T) {
+		e := newEnv(t)
+		root := filepath.Join(t.TempDir(), "TV")
+		showDir := filepath.Join(root, "Sherlock")
+		path := filepath.Join(showDir, "Season 3", "Sherlock.S03.Extra.Unlocking.Sherlock.mkv")
+		write(t, path, "e")
+		e.setRoots(shows(root))
+		if kind, owner := kindOf(e, path); kind != store.KindExtra || owner != showDir {
+			t.Fatalf("the extra: %s, %s; want an extra of %s", kind, owner, showDir)
+		}
+		if owner, typ, name := extraRow(e, path); owner != showDir || typ != store.ExtraOther || name != "Unlocking Sherlock" {
+			t.Errorf("the extra = %q, %q of %q", typ, name, owner)
+		}
+		if n := e.countRaw(`SELECT COUNT(*) FROM items WHERE path = ? AND needs_review = 0`, path); n != 1 {
+			t.Errorf("the extra is flagged for review")
+		}
+		// The extra is not an episode of the show: nobody has to review Sherlock.
+		list, err := e.st.ReviewList(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range list {
+			if r.Show == "Sherlock" {
+				t.Errorf("the review list has Sherlock: %+v", r)
+			}
+		}
+	})
 }
 
 // A trailer an earlier version indexed as a film is a trailer once the folder is read again.

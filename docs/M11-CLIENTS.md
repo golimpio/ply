@@ -434,7 +434,8 @@ started the test host suspended and never resumed it, so a run hung until it tim
   `BrowseView` on tvOS: searching over films, shows, episodes,
   people and collections, ranked by the web's own matcher (`Core/Fuzzy.swift`, ported from `web/src/lib/fuzzy.ts`:
   accents folded in both directions, a word start and a run of characters ahead of a scattered match), the
-  collections and genres themselves, a title's page (cast and crew, trailers, its other versions, collection links),
+  collections and genres themselves, a title's page (cast and crew, trailers, extras grouped by type, its other
+  versions, collection links),
   a person's page (library credits and filmography), a genre's and a collection's titles, a show's page; watched
   state. The lists load together, except the episodes — the search's, and a show's newest file — which are fetched
   once, when search opens or Shows sorts by newest, never with Home.

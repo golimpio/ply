@@ -2,7 +2,9 @@
 import { DEVICE_HEADER, deviceId, nextAttempt } from './device';
 import { normaliseRating, normaliseRatings, RATING_SOURCES } from './ratings';
 
-export type Kind = 'movie' | 'episode' | 'trailer';
+export type Kind = 'movie' | 'episode' | 'trailer' | 'extra';
+/** What kind of extra a file is (M14); lib/extras says what clients call it. */
+export type ExtraType = 'featurette' | 'behindthescenes' | 'deleted' | 'interview' | 'scene' | 'short' | 'other';
 export type Method = 'direct' | 'remux' | 'transcode';
 export type Action = 'copy' | 'transcode';
 
@@ -81,6 +83,9 @@ export interface ItemSummary extends Partial<MetaFields> {
   season?: number;
   episode?: number;
   episodeTitle?: string;
+  /** An extra's name and type (M14); absent on a film, an episode and a trailer. */
+  extraName?: string;
+  extraType?: ExtraType;
   durationSec: number;
   container: string;
   videoCodec: string;
@@ -434,6 +439,22 @@ export interface TrailerDownload {
 export interface TitleTrailers {
   local: LocalTrailer[];
   download?: TrailerDownload;
+}
+
+/** An extra of a title, as GET /api/titles/{id}/extras lists it (docs/M14-EXTRAS.md, "API"). */
+export interface LocalExtra {
+  itemId: number;
+  /** What the server calls it: the file's name without junk, or the type's singular label. */
+  name: string;
+  type: ExtraType;
+  /** A series' extra belonging to a season; absent on a film's and on the series' own. 0 is Specials. */
+  season?: number;
+  durationSec: number;
+}
+
+/** GET /api/titles/{id}/extras: sorted by type, then season, then name. Never null. */
+export interface TitleExtras {
+  extras: LocalExtra[];
 }
 
 export interface Person extends PersonCard {
@@ -1488,6 +1509,11 @@ export const api = {
   /** A title's trailers on disk; asking queues the download of one when it has none. */
   async trailers(titleId: number): Promise<TitleTrailers> {
     return request<TitleTrailers>('GET', `/api/titles/${titleId}/trailers`);
+  },
+
+  /** A title's extras on disk (M14), grouped and labelled by lib/extras. */
+  async extras(titleId: number): Promise<TitleExtras> {
+    return request<TitleExtras>('GET', `/api/titles/${titleId}/extras`);
   },
 
   async genres(): Promise<GenreCount[]> {

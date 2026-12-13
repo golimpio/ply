@@ -91,6 +91,11 @@ struct ItemDetailView: View {
             .padding(.horizontal)
 
             DetailCreditShelves(cast: d?.meta?.cast, crew: d?.meta?.crew)
+
+            // A film's own extras; an episode's are its show's, listed on the show's page.
+            if item.kind == "movie", let titleId = item.titleId {
+                ExtrasSection(titleId: titleId)
+            }
         }
         #if os(iOS)
         .toolbar {

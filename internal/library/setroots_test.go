@@ -502,7 +502,7 @@ func TestNeedsReviewIsStored(t *testing.T) {
 	e := newEnv(t)
 	root := filepath.Join(t.TempDir(), "tv")
 	numbered := filepath.Join(root, "Lost", "Lost S01E02.mkv")
-	bare := filepath.Join(root, "Lost", "Making Of.mkv")
+	bare := filepath.Join(root, "Lost", "Pilot.mkv")
 	write(t, numbered, "1")
 	write(t, bare, "22")
 	e.setRoots(shows(root))

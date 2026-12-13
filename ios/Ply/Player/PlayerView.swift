@@ -379,9 +379,10 @@ struct PlayerRemoteView: View {
 
     private var playback: PlaybackController { transport.playback }
 
-    /// A film's name, or a series' name and the episode's code: the remote's title, and the mini-player's.
+    /// A film's name (an extra's own name), or a series' name and the episode's code: the remote's title,
+    /// and the mini-player's.
     static func headline(_ item: Item) -> String {
-        item.isEpisode ? Format.facts(item.show, item.episodeCode) : item.title
+        item.isEpisode ? Format.facts(item.show, item.episodeCode) : item.playerTitle
     }
 
     /// "Playing on Living Room", or "Playing on TV" while AirPlay has not named it.
@@ -427,8 +428,10 @@ struct PlayerRemoteView: View {
                         .plyHeroTitleStyle(size: 24)
                         .multilineTextAlignment(.center)
                     if let item {
-                        Text(Format.facts(item.isEpisode ? (item.episodeTitle ?? item.title) : item.year.map(String.init),
-                                          item.durationSec > 0 ? Format.runtime(item.durationSec) : nil))
+                        // An extra has no year of its own: the owner's is not it (docs/M14-EXTRAS.md).
+                        let facts = item.isEpisode ? (item.episodeTitle ?? item.title)
+                            : (item.isExtra ? nil : item.year.map(String.init))
+                        Text(Format.facts(facts, item.durationSec > 0 ? Format.runtime(item.durationSec) : nil))
                             .plyMicroSpecsStyle()
                             .textCase(.uppercase)
                     }

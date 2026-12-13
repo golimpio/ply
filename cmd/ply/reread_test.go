@@ -177,6 +177,75 @@ func TestTheNoteOfAFolderThatCouldNotBeReadStays(t *testing.T) {
 	}
 }
 
+// Each pass over the folders has its own key: a database that already made the M13
+// pass is not noted again, while the M14 pass notes every typed folder once.
+func TestMarkRereadsOnceUsesItsKey(t *testing.T) {
+	ctx := context.Background()
+	st := openStore(t)
+	roots := []library.Root{{Path: "/m", Kind: library.KindMovies}, {Path: "/tv", Kind: library.KindShows}, {Path: "/x"}}
+	if err := st.SetSetting(ctx, trailersRereadKey, "1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := markRereadsOnce(ctx, st, roots, trailersRereadKey); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := pendingRereads(ctx, st); err != nil || len(got) != 0 {
+		t.Fatalf("the M13 pass noted again: %v, %v", got, err)
+	}
+
+	if err := markRereadsOnce(ctx, st, roots, extrasRereadKey); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := pendingRereads(ctx, st); err != nil || !slices.Equal(got, []string{"/m", "/tv"}) {
+		t.Fatalf("noted: %v, %v; want the two typed folders", got, err)
+	}
+	if _, done, err := st.GetSetting(ctx, extrasRereadKey); err != nil || !done {
+		t.Errorf("the M14 pass was not recorded: %v, %v", done, err)
+	}
+	for _, p := range []string{"/m", "/tv"} {
+		if err := st.DeleteSetting(ctx, rereadPrefix+p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := markRereadsOnce(ctx, st, roots, extrasRereadKey); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := pendingRereads(ctx, st); err != nil || len(got) != 0 {
+		t.Errorf("noted again at the next start: %v, %v", got, err)
+	}
+}
+
+// The start asks for the reread of every typed folder once per milestone whose reading
+// rules changed: a fresh database gets both keys and the notes, and a database that
+// made both passes gets none.
+func TestMarkStartupRereadsNotesBothMilestones(t *testing.T) {
+	ctx := context.Background()
+	roots := []library.Root{{Path: "/m", Kind: library.KindMovies}, {Path: "/tv", Kind: library.KindShows}, {Path: "/x"}}
+
+	fresh := openStore(t)
+	markStartupRereads(ctx, fresh, roots, quietLog())
+	if got, err := pendingRereads(ctx, fresh); err != nil || !slices.Equal(got, []string{"/m", "/tv"}) {
+		t.Fatalf("noted: %v, %v; want the two typed folders", got, err)
+	}
+	for _, key := range []string{trailersRereadKey, extrasRereadKey} {
+		if _, done, err := fresh.GetSetting(ctx, key); err != nil || !done {
+			t.Errorf("the pass %q was not recorded: %v, %v", key, done, err)
+		}
+	}
+
+	// A database that made both passes already: the start notes nothing for it.
+	done := openStore(t)
+	for _, key := range []string{trailersRereadKey, extrasRereadKey} {
+		if err := done.SetSetting(ctx, key, "1"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	markStartupRereads(ctx, done, roots, quietLog())
+	if got, err := pendingRereads(ctx, done); err != nil || len(got) != 0 {
+		t.Errorf("noted again: %v, %v; want none", got, err)
+	}
+}
+
 // A note for a folder that is no longer one is forgotten without reading anything.
 func TestARereadNoteOfAFolderThatIsGoneIsForgotten(t *testing.T) {
 	ctx := context.Background()

@@ -11,7 +11,7 @@ import (
 
 // M13 reads every typed folder again once, to find the trailers an earlier version took
 // for films; a later start does not.
-func TestMarkTrailerRereadsOnce(t *testing.T) {
+func TestMarkTrailersRereadOnce(t *testing.T) {
 	st, err := store.Open(filepath.Join(t.TempDir(), "ply.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -19,7 +19,7 @@ func TestMarkTrailerRereadsOnce(t *testing.T) {
 	defer st.Close()
 	ctx := context.Background()
 	roots := []library.Root{{Path: "/m", Kind: library.KindMovies}, {Path: "/tv", Kind: library.KindShows}, {Path: "/x"}}
-	if err := markTrailerRereads(ctx, st, roots); err != nil {
+	if err := markRereadsOnce(ctx, st, roots, trailersRereadKey); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := pendingRereads(ctx, st); err != nil || len(got) != 2 || got[0] != "/m" || got[1] != "/tv" {
@@ -30,7 +30,7 @@ func TestMarkTrailerRereadsOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := markTrailerRereads(ctx, st, roots); err != nil {
+	if err := markRereadsOnce(ctx, st, roots, trailersRereadKey); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := pendingRereads(ctx, st); len(got) != 0 {

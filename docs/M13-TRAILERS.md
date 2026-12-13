@@ -20,8 +20,8 @@ over the same folders, and the trailers Plex users already keep are picked up.
    needed, converts.
 
 ## Non-goals
-- Other extras (featurettes, deleted scenes, interviews...) are not played. They are only kept out of the library
-  (see "Other Plex extras").
+- Other extras (featurettes, deleted scenes, interviews...) are not trailers: M14 lists them on a title's page and
+  plays them there (`docs/M14-EXTRAS.md`).
 - Sources other than YouTube and Vimeo (TMDB and TVDB give no others).
 - Running YouTube's player JavaScript (sig/n challenges, a goja engine): not now. If the Activity page shows real
   failures (age-restricted, "made for kids"), that is a later milestone.
@@ -78,8 +78,8 @@ Rules for reading (`internal/library`, beside `ParseNameIn`):
     show) or below it, matched by the rules above, is the show's.
 - **Other Plex extras** (folders `Behind The Scenes`, `Deleted Scenes`, `Featurettes`, `Interviews`, `Scenes`,
   `Shorts`, `Other`, and suffixes `-behindthescenes`, `-deleted`, `-featurette`, `-interview`, `-scene`, `-short`,
-  `-other`) in a film's folder are no longer indexed as versions of the film. In a shows folder they keep today's
-  behaviour (episode 0, not for review: `reExtrasDir`, which gains the Plex names).
+  `-other`) are no longer skipped, taken for versions of a film or for episodes: they are extras, a title's own list,
+  listed and played as `docs/M14-EXTRAS.md` says.
 
 Rules for writing (the download's destination):
 - A film, in its own folder or loose in a shared one: `<folder of its first file>/<Title> (<Year>)-trailer.mp4`, Title

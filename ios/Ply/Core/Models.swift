@@ -132,10 +132,17 @@ nonisolated struct Item: Decodable, Sendable, Hashable, Identifiable {
     let width: Int?
     let height: Int?
     let hdr: String?
+    /// An extra's name and type (docs/M14-EXTRAS.md); nil for every other kind.
+    let extraName: String?
+    let extraType: String?
 
     var isEpisode: Bool { kind == "episode" }
     /// A film's or a show's trailer (docs/M13-TRAILERS.md): played, never resumed.
     var isTrailer: Bool { kind == "trailer" }
+    /// A film's or a show's extra (docs/M14-EXTRAS.md): played, never resumed.
+    var isExtra: Bool { kind == "extra" }
+    /// The name the player titles the file with: an extra's own name, else its title.
+    var playerTitle: String { isExtra ? (extraName ?? title) : title }
     var isWatched: Bool { watched ?? progress?.watched ?? false }
 
     var is4K: Bool { (height ?? 0) >= 2000 || (width ?? 0) >= 3800 }
@@ -384,6 +391,80 @@ nonisolated struct TrailerDownload: Decodable, Sendable, Hashable {
 nonisolated struct TitleTrailers: Decodable, Sendable, Hashable {
     let local: [LocalTrailer]
     let download: TrailerDownload?
+}
+
+/// One extra of a title (docs/M14-EXTRAS.md): a library item played as a film is, never resumed.
+nonisolated struct LocalExtra: Decodable, Sendable, Hashable, Identifiable {
+    let itemId: Int64
+    /// The name the clients show.
+    let name: String
+    /// One of the types `ExtraLabels` knows: featurette, behindthescenes, deleted, interview, scene,
+    /// short, other.
+    let type: String
+    /// The season a series' extra belongs to; nil for the series' own, or a film's.
+    let season: Int?
+    let durationSec: Double
+
+    var id: Int64 { itemId }
+}
+
+/// One group of a title's extras: the type's heading and its files, in the server's order.
+nonisolated struct ExtraGroup: Hashable, Identifiable {
+    let type: String
+    let label: String
+    let items: [LocalExtra]
+
+    var id: String { type }
+}
+
+/// GET /api/titles/{id}/extras: the extras on disk, one flat list sorted by type, then season (the
+/// series' own first), then name.
+nonisolated struct TitleExtras: Decodable, Sendable, Hashable {
+    let extras: [LocalExtra]
+
+    /// One group per type present, in the order the server sent them (its order is the types' own,
+    /// so the groups come out in that order too), as the web groups them.
+    var groups: [ExtraGroup] {
+        var order: [String] = []
+        var byType: [String: [LocalExtra]] = [:]
+        for extra in extras {
+            if byType[extra.type] == nil { order.append(extra.type) }
+            byType[extra.type, default: []].append(extra)
+        }
+        return order.map { ExtraGroup(type: $0, label: ExtraLabels.group($0), items: byType[$0] ?? []) }
+    }
+}
+
+/// What each type of extra is called (docs/M14-EXTRAS.md, "Types"): a group's heading on a title's
+/// page, and one extra of it (what the player shows as the artist).
+nonisolated enum ExtraLabels {
+    /// The two labels of a type. An unknown type is `other`'s.
+    private struct Names: Sendable {
+        let group: String
+        let one: String
+    }
+
+    private static let names: [String: Names] = [
+        "featurette": Names(group: "Featurettes", one: "Featurette"),
+        "behindthescenes": Names(group: "Behind the scenes", one: "Behind the scenes"),
+        "deleted": Names(group: "Deleted scenes", one: "Deleted scene"),
+        "interview": Names(group: "Interviews", one: "Interview"),
+        "scene": Names(group: "Scenes", one: "Scene"),
+        "short": Names(group: "Shorts", one: "Short"),
+        "other": Names(group: "Other extras", one: "Extra"),
+    ]
+
+    /// A type's group heading: "Featurettes", "Other extras".
+    static func group(_ type: String) -> String { names[type]?.group ?? "Other extras" }
+
+    /// One extra of a type: "Featurette", "Extra".
+    static func one(_ type: String) -> String { names[type]?.one ?? "Extra" }
+
+    /// A series' extra's season: "Season 3", "Specials" for 0; nil when it belongs to no season.
+    static func season(_ n: Int?) -> String? {
+        guard let n else { return nil }
+        return n == 0 ? "Specials" : "Season \(n)"
+    }
 }
 
 /// What the Trailer button of a title's page is.
