@@ -27,6 +27,11 @@ describe('groupExtras', () => {
   it('has no groups for no extras', () => {
     expect(groupExtras([])).toEqual([]);
   });
+  it('falls back to the other label for a type it does not know', () => {
+    // A newer server's type, or an older page: a group rather than a thrown error.
+    const list = [{ ...extra(1, 'other', 'A'), type: 'mystery' as LocalExtra['type'] }];
+    expect(groupExtras(list)).toEqual([{ type: 'mystery', label: 'Other extras', items: [list[0]] }]);
+  });
 });
 
 describe('seasonLabel', () => {

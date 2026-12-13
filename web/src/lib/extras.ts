@@ -31,7 +31,7 @@ export function groupExtras(list: LocalExtra[]): ExtraGroup[] {
   for (const extra of list) {
     let group = byType.get(extra.type);
     if (!group) {
-      group = { type: extra.type, label: EXTRA_LABELS[extra.type].group, items: [] };
+      group = { type: extra.type, label: EXTRA_LABELS[extra.type]?.group ?? 'Other extras', items: [] };
       byType.set(extra.type, group);
       groups.push(group);
     }

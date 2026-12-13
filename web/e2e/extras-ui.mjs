@@ -61,6 +61,10 @@ const EXTRAS = [
   { ...row, id: 60, kind: 'extra', title: 'The Matrix', extraName: 'Making of the Matrix', extraType: 'featurette', addedAt: 0, durationSec: 720 },
   { ...row, id: 61, kind: 'extra', title: 'The Matrix', extraName: 'Gag Reel', extraType: 'other', addedAt: 0, durationSec: 300 },
   { ...row, id: 62, kind: 'extra', title: 'Sherlock', extraName: 'Unlocking Sherlock', extraType: 'other', season: 3, addedAt: 0, durationSec: 3540 },
+  // A film's suffix-layout extra: its own name is its title, so the owner is not repeated.
+  { ...row, id: 63, kind: 'extra', title: 'Making of', extraName: 'Making of', extraType: 'featurette', addedAt: 0, durationSec: 240 },
+  // A type this build does not know: it reads as an "other" extra, never an error.
+  { ...row, id: 64, kind: 'extra', title: 'Heat (1995)', extraName: 'Mystery clip', extraType: 'mystery', addedAt: 0, durationSec: 90 },
 ];
 const titleMeta = (id, kind, title) => ({ id, kind, title, year: 1999, sortTitle: title, genres: [], cast: [], crew: [], source: 'tmdb', locked: false, matchState: 'matched', needsReview: false });
 const META = { 1: titleMeta(FILM_TITLE, 'movie', 'The Matrix'), 2: titleMeta(BARE_TITLE, 'movie', 'No Extras'), 3: titleMeta(SHOW_TITLE, 'series', SHOW) };
@@ -179,7 +183,9 @@ const scenarios = {
   },
 
   // Mutants caught: the player using item.title for an extra (it would say "Sherlock"); the
-  // subtitle left empty for an extra (as a film's is).
+  // subtitle left empty for an extra (as a film's is); a suffix-layout extra's owner repeated
+  // in its subtitle ("Featurette · Making of"); an unknown extra type throwing instead of
+  // reading "Extra".
   async 'the player titles an extra, and says whose it is'(browser) {
     const { context, page, items, errors } = await open(browser);
     await page.goto(`${base}/#/play/62`);
@@ -189,6 +195,18 @@ const scenarios = {
     check('the title is the extra’s name', (await title.textContent())?.trim() === 'Unlocking Sherlock', await title.textContent());
     const sub = (await page.locator('.titles .subtitle').first().textContent())?.trim();
     check('the subtitle is the type label and the owner', sub === 'Extra · Sherlock', sub);
+
+    // A film's suffix-layout extra: its title is its own name, so the type stands alone.
+    await page.goto(`${base}/#/play/63`);
+    await page.waitForFunction(() => document.querySelector('.titles .title')?.textContent?.trim() === 'Making of');
+    const own = (await page.locator('.titles .subtitle').first().textContent())?.trim();
+    check('an extra named after itself shows the type alone', own === 'Featurette', own);
+
+    // A type this build does not know: the labels fall back rather than throwing.
+    await page.goto(`${base}/#/play/64`);
+    await page.waitForFunction(() => document.querySelector('.titles .title')?.textContent?.trim() === 'Mystery clip');
+    const unknown = (await page.locator('.titles .subtitle').first().textContent())?.trim();
+    check('an unknown extra type reads as an Extra, with its owner', unknown === 'Extra · Heat (1995)', unknown);
     check('no page error', errors.length === 0, errors.join('; '));
     await context.close();
   },

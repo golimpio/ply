@@ -680,7 +680,14 @@
       : item.kind === 'trailer'
         ? 'Trailer'
         : item.kind === 'extra' && item.extraType
-          ? [EXTRA_LABELS[item.extraType].one, item.title].filter(Boolean).join(' · ')
+          ? [
+              EXTRA_LABELS[item.extraType]?.one ?? 'Extra',
+              // A suffix-layout extra's title is its own name (docs/M14-EXTRAS.md, "Reading rules"):
+              // the owner would repeat it, so it names the extra alone.
+              item.title === title ? '' : item.title,
+            ]
+              .filter(Boolean)
+              .join(' · ')
           : '',
   );
   /**

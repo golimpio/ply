@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"slices"
 	"testing"
 )
 
@@ -206,6 +207,72 @@ func TestListedKindsAndExtraTypes(t *testing.T) {
 		if got != want[i] {
 			t.Errorf("ExtraTypes[%d] = %q, want %q", i, got, want[i])
 		}
+	}
+}
+
+// Progress archived for a file that comes back as an extra is not given back: an extra has
+// no progress, so Continue Watching must not list it. A film keeps its own (the control).
+func TestRestoreArchivedSkipsAnExtra(t *testing.T) {
+	s, _ := openTemp(t)
+	ctx := context.Background()
+	const (
+		filmPath  = "/lib/m.mp4"
+		extraPath = "/lib/Making of-featurette.mkv"
+	)
+	film := movie(filmPath, "M")
+	film.Root, film.Size = "/lib", 100
+	// The extra's path before it is an extra: a film of the folder, played, read again as one.
+	makingOf := movie(extraPath, "Making of")
+	makingOf.Root, makingOf.Size = "/lib", 100
+	for _, it := range []*Item{film, makingOf} {
+		id, err := s.UpsertItem(ctx, it, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.SetProgress(ctx, id, 600, 7200); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.ArchiveAndDeleteRoot(ctx, "/lib", false); err != nil {
+		t.Fatal(err)
+	}
+	got := archived(t, s)
+	for _, p := range []string{filmPath, extraPath} {
+		if r := got[p]; r.position != 600 || r.progressAt == 0 {
+			t.Fatalf("control: %s archived as %+v, want its progress", p, r)
+		}
+	}
+
+	// The file comes back as an extra, before its archived progress is restored.
+	ex := extraAt(extraPath, "/lib", "Making of", 0, "", 0)
+	ex.Root, ex.Size = "/lib", 100
+	id := addExtra(t, s, ex)
+	if e, err := s.GetEntry(ctx, id); err != nil || e.Item.Kind != KindExtra {
+		t.Fatalf("control: the row is an extra: %+v, %v", e.Item, err)
+	}
+	if _, _, ok, err := s.RestoreArchived(ctx, id, extraPath, 100); err != nil || !ok {
+		t.Fatalf("RestoreArchived = %v, %v; want ok", ok, err)
+	}
+	if p := entryProgress(t, s, id); p != nil {
+		t.Errorf("the extra got the archived progress back: %+v", p)
+	}
+	if list, err := s.Continue(ctx, 10); err != nil || slices.ContainsFunc(list, func(e Entry) bool { return e.ID == id }) {
+		t.Errorf("Continue = %+v, %v; the extra is in it", list, err)
+	}
+	if r, ok := archived(t, s)[extraPath]; ok {
+		t.Errorf("the archive row of the extra survived the restore: %+v", r)
+	}
+
+	// A film still gets its own back (the positive control).
+	id, err := s.UpsertItem(ctx, film, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, ok, err := s.RestoreArchived(ctx, id, filmPath, 100); err != nil || !ok {
+		t.Fatalf("RestoreArchived = %v, %v; want ok", ok, err)
+	}
+	if p := entryProgress(t, s, id); p == nil || p.PositionSec != 600 {
+		t.Errorf("the film's progress = %+v; want the archived 600", p)
 	}
 }
 

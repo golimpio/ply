@@ -411,10 +411,12 @@ func (s *Store) RestoreArchived(ctx context.Context, itemID int64, path string, 
 		}
 		if archivedSize == size && progressAt != 0 {
 			// The item may already have progress (it was played since it came back):
-			// that is newer.
+			// that is newer. An aside (a trailer, an extra) takes none: a file that came
+			// back as one is dropped from Continue Watching, as a reclassification drops
+			// the progress of the item it turns into an aside.
 			if _, err := tx.ExecContext(ctx, `
 				INSERT INTO progress (item_id, position_sec, duration_sec, watched_at, play_count, updated_at)
-				SELECT id, ?, ?, ?, ?, ? FROM items WHERE id = ?
+				SELECT id, ?, ?, ?, ?, ? FROM items WHERE id = ? AND `+listedSQL("kind")+`
 				ON CONFLICT (item_id) DO NOTHING`, position, duration, watchedAt, playCount, progressAt, itemID); err != nil {
 				return err
 			}
@@ -541,12 +543,13 @@ type ParsedRow struct {
 }
 
 // SetParsed stores a new reading of items' names, for when their folder's type
-// changed. Per item it replaces kind, title, year, show, season and episode and
-// applies the rules for matches: a match that is not manual is cleared (the item
-// goes back to pending, due at once, with NeedsReview as given), and a manual one
-// is dropped when its TMDB title no longer fits the item's kind (a movie's title
-// on an episode, or the other way round). A manual match that fits is kept as it
-// is.
+// changed. Per item it replaces kind, title, year, show, season and episode, and an
+// aside's owner_dir, extra_type and extra_name. It applies the rules for matches: a
+// match that is not manual is cleared (the item goes back to pending, due at once, with
+// NeedsReview as given — masked for a trailer or an extra, which is never on the review
+// list), and a manual one is dropped when its TMDB title no longer fits the item's kind
+// (a movie's title on an episode, or the other way round). A manual match that fits is
+// kept as it is.
 //
 // An episode's match is its show's: for every show the items had before and
 // have now, the series row is cleared when it is not manual, and removed when no

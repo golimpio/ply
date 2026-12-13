@@ -12,7 +12,8 @@ and correct metadata — without them re-fixing anything by hand.
 
 **Non-goals (first cut):** music, photos, live TV/DVR, Plex playlists,
 Plex labels/collections beyond what TMDB gives (see "What does not map"). These are later phases.
-Plex "Extras" and trailers need no migration: ply reads those files from disk (`docs/M14-EXTRAS.md`).
+Plex "Extras" (`docs/M14-EXTRAS.md`) and trailers (`docs/M13-TRAILERS.md`) need no migration: ply reads those
+files from disk.
 
 ---
 

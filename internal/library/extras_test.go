@@ -18,6 +18,7 @@ func TestExtraOf(t *testing.T) {
 	untyped := Root{Path: "/m"} // a folder nobody typed yet reads as films
 	tv := Root{Path: "/tv", Kind: KindShows}
 	sherlock := Root{Path: "/tv/Sherlock", Kind: KindShows} // a root that is the show's own folder
+	shorts := Root{Path: "/m/Shorts", Kind: KindMovies}     // a films root named for an extras folder
 
 	extra := func(typ, name string) Parsed {
 		return Parsed{Kind: store.KindExtra, ExtraType: typ, ExtraName: name}
@@ -90,6 +91,10 @@ func TestExtraOf(t *testing.T) {
 		{m, "/m/Bonus.Track.2019.mkv", Parsed{}, false, store.KindMovie},
 		// An extras folder straight in a films root is nobody's.
 		{m, "/m/Featurettes/x.mkv", film(store.ExtraFeaturette, "x", "", "", 0), true, ""},
+		// A root is never its own extras folder: a films root named for one holds films, and
+		// a show whose folder is named for one keeps its numbered episodes.
+		{shorts, "/m/Shorts/My Short (2020).mkv", Parsed{}, false, store.KindMovie},
+		{tv, "/tv/Extras/Extras.S01E01.mkv", Parsed{}, false, store.KindEpisode},
 		// Trailers are trailers: trailerOf asks first.
 		{m, "/m/Heat (1995)/Heat (1995)-trailer.mp4", Parsed{}, false, store.KindTrailer},
 		{m, "/m/Heat (1995)/Trailers/t.mp4", Parsed{}, false, store.KindTrailer},
@@ -119,6 +124,15 @@ func TestExtraOf(t *testing.T) {
 	}
 	if p := ParseNameIn(tv, "/tv/The Office/Season 2/The.Office.S02E05.Extra.Credit.mkv"); p.Kind != store.KindEpisode || p.Episode != 5 {
 		t.Errorf("The Office's episode = %+v; want episode 5", p)
+	}
+	// Positive controls for the root rules: the film under a Shorts root keeps its name and
+	// year, and the episode in the Extras show keeps its number.
+	if p := ParseNameIn(shorts, "/m/Shorts/My Short (2020).mkv"); p.Kind != store.KindMovie || p.Title != "My Short" || p.Year != 2020 {
+		t.Errorf("a film in a Shorts root = %+v; want My Short (2020)", p)
+	}
+	if p := ParseNameIn(tv, "/tv/Extras/Extras.S01E01.mkv"); p.Kind != store.KindEpisode || p.Show != "Extras" ||
+		p.Season != 1 || p.Episode != 1 {
+		t.Errorf("the Extras show's episode = %+v; want Extras S01E01", p)
 	}
 }
 

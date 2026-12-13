@@ -77,16 +77,32 @@ func extraOf(r Root, path string) (Parsed, bool) {
 	dir := filepath.Dir(path)
 	stem := baseStem(path)
 
-	// Plex's folder: the direct parent is one of the extras folders.
-	if typ, ok := extraTypeOfDir(filepath.Base(dir)); ok {
-		p := Parsed{Kind: store.KindExtra, ExtraType: typ, ExtraName: extraName(stem, typ)}
+	// Plex's folder: the direct parent is one of the extras folders — but never a films
+	// root itself, whose own name can be one ("My Short (2020).mkv" in a Shorts folder is a
+	// film, and its folder is not a Shorts folder of extras).
+	folderType, inExtrasDir := extraTypeOfDir(filepath.Base(dir))
+	if inExtrasDir && r.Kind != KindShows && filepath.Clean(dir) == filepath.Clean(r.Path) {
+		inExtrasDir = false
+	}
+	if inExtrasDir {
+		p := Parsed{Kind: store.KindExtra, ExtraType: folderType, ExtraName: extraName(stem, folderType)}
 		if r.Kind == KindShows {
+			// The show's own folder can be named like an extras folder too (a show called
+			// "Extras"): when it is the only folder below the root, a numbered episode in it
+			// stays an episode.
+			if dirs, _ := dirsBelow(r.Path, path); len(dirs) == 1 {
+				if _, found := matchEpisode(stem); found {
+					return Parsed{}, false
+				}
+			}
 			return seriesExtra(r.Path, path, p, stem), true
 		}
 		owner := filepath.Dir(dir)
 		if filepath.Clean(owner) == filepath.Clean(r.Path) {
 			return p, true // an extras folder straight in a films root is nobody's
 		}
+		// A film's extra keeps Season 0, the field's zero: Show "" is what says that it has
+		// no season at all, so that the API's extraSeason does not read it as Specials.
 		p.OwnerDir = owner
 		p.Title, p.Year = parseMovie(dirStem(filepath.Base(owner)))
 		return p, true

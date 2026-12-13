@@ -89,8 +89,10 @@ Folder names match case-insensitively and with `.`/`_` read as spaces (`Behind.T
 - Migration `022_extras.sql` (the next free number when built): `items.kind` gains `extra` (the table is rebuilt as
   `019_trailers.sql` did, every index kept) and two columns: `extra_type TEXT NOT NULL DEFAULT ''` and
   `extra_name TEXT NOT NULL DEFAULT ''`.
-- An extra row is like a trailer row: `title_id` NULL, `match_state` `disabled`, `needs_review` 0, no progress. Its
-  owner is found on read, by the same rules as a trailer's (`TitleTrailers`): the two share one query.
+- An extra row is like a trailer row: `title_id` NULL, `needs_review` 0, no progress. A new aside row is inserted
+  `pending` and is never matched (`Listed` and every queue are the listed kinds'). A row read again into an extra
+  from an episode or a film is reclassified `disabled` by `SetParsed`. Its owner is found on read, by the same rules
+  as a trailer's (`TitleTrailers`): the two share one query.
 - One predicate says which kinds are listed (`movie`, `episode`). Every place that excludes trailers today
   (`kind <> 'trailer'`, `== KindTrailer`) uses it, so extras are excluded in the same places with no second list.
 - **Reclassifying.** Films' extras were never indexed: the next scan finds them as new files. Rows of files that are
@@ -120,7 +122,8 @@ Folder names match case-insensitively and with `.`/`_` read as spaces (`Behind.T
   ("Season 3", "Specials" for 0), duration (`formatDuration`). A row is a link to the player (`href.play(itemId)`).
   No extras → no section.
 - **Player.** Title the extra's name; subtitle "<type label in the singular> · <owner title>"
-  ("Featurette · Sherlock"). No progress is saved (the store already refuses it).
+  ("Featurette · Sherlock"). A suffix-layout extra's title is its own name, so there the type label stands alone
+  ("Featurette") rather than repeating the owner. No progress is saved (the store already refuses it).
 - **iOS and tvOS.** An `ExtrasSection` view in `ItemDetailView` (films) and `ShowView`, after the credits, same
   grouping and rows; a tap plays through `model.play(PlayRequest(itemId:startSec: 0), in: playbackScene)`. Now
   Playing shows the type label as the artist, as "Trailer" does.

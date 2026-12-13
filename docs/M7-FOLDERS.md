@@ -6,11 +6,13 @@ Movies, never mixed**. Add and remove them from the web page, with no restart.
 ## Folder types
 - `movies`: every file is a movie, never an episode.
   - The title and year come from the file name, or from the parent folder when the file name is junk (`movie.mkv`, `video_ts`).
+  - A file in an extras folder, or carrying an extra marker on its name, is an extra, not a movie (`docs/M14-EXTRAS.md`).
 - `shows`: every file is an episode.
   - The show is the first folder below the root: `<root>/<Show>/Season 2/x.mkv` gives `<Show>`.
   - The season comes from `SxxEyy` or `1x02` in the name, else from a `Season N` or `S2` parent folder. `Specials` means season 0.
   - The episode number comes from, in order: `SxxEyy`, `1x02`, `E02`, `Episode 2`, or a leading number (`02 - Title`).
-  - A file with no episode number is still an episode (episode 0), flagged `needs_review`.
+  - A file with no episode number is still an episode (episode 0), flagged `needs_review` — unless it is an extra:
+    one in an extras folder, or carrying an extra marker, is an extra (`docs/M14-EXTRAS.md`, "Reading rules").
   - With no season in the name and no `Season N` folder, the season is 1.
   - When the first folder below the root is a `Season N`/`Specials` folder, or the file is straight in the root, the root is
     the show's own folder: the show is the file name's own show if it has one, else the root folder's name.
