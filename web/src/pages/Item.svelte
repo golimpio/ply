@@ -622,12 +622,7 @@
           </section>
 
           <section class="file-block">
-            <div class="subs-header">
-              <h3 class="editorial-kicker">Subtitles</h3>
-              <button class="btn pill subtle" onclick={() => (managingSubs = true)}>
-                <Icon name="cc" />Manage subtitles
-              </button>
-            </div>
+            <h3 class="editorial-kicker">Subtitles</h3>
             {#if d.subtitles.length}
               <ul class="reasons">
                 {#each d.subtitles as sub (sub.key)}
@@ -640,6 +635,11 @@
             {:else}
               <p class="muted">No subtitles attached to this file.</p>
             {/if}
+            <div class="subs-actions">
+              <button class="btn pill subtle" onclick={() => (managingSubs = true)}>
+                <Icon name="cc" />Manage subtitles
+              </button>
+            </div>
           </section>
         {:else if detail.error}
           <p class="error">{detail.error}</p>
@@ -793,11 +793,13 @@
     font-size: var(--fs-sm-3);
     line-height: var(--lh-body-2);
   }
-  .subs-header {
+  .file-block > p {
+    margin: 0;
+  }
+  .subs-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
     gap: var(--space-0750);
   }
   .source {

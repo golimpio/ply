@@ -174,6 +174,11 @@ const scenarios = {
     check('an audio stream: channels as a word, its language and title', audio[3] === '7.1' && audio[4] === 'eng' && audio[5] === 'TrueHD 7.1', audio.join(' | '));
     const subs = await block(page, 'Subtitles').locator('.muted').allTextContents();
     check('no subtitles says so', subs.some((t) => t.trim() === 'No subtitles attached to this file.'), subs.join(' | '));
+    const subsBlock = block(page, 'Subtitles');
+    const msgBox = await subsBlock.locator('p.muted').boundingBox();
+    const manageBtn = subsBlock.getByRole('button', { name: 'Manage subtitles' });
+    const btnBox = await manageBtn.boundingBox();
+    check('Manage subtitles sits below the subtitles summary', !!msgBox && !!btnBox && btnBox.y >= msgBox.y + msgBox.height - 1, `${btnBox?.y} vs ${msgBox?.y}+${msgBox?.height}`);
     check('no page error', errors.length === 0, errors.join('; '));
     await context.close();
   },
