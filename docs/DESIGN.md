@@ -260,6 +260,7 @@ bad input → 400, TMDB unreachable → 502, lookups off (no key / `-metadata=fa
 | GET | `/api/collections` | `[{id, name, poster?, backdrop?, count}]` the collections with a title in the library, by name; a collection without one is left out, and a title in several counts in each |
 | GET | `/api/titles?genre=&collection=&person=` | `[TitleCard]` (ids; non-numeric → 400), ordered by `sortTitle` (without regard to case), year, id; `ETag`/`304` |
 | GET | `/api/collections/{id}` | `{id, name, overview?, poster?, backdrop?, titles:[TitleCard]}` in release order |
+| GET | `/api/collections/{id}/missing` | `[{kind, tmdbId, title, originalTitle?, year?, releaseDate?, poster?, backdrop?, rating?, voteCount?, popularity?}]` the collection's TMDB parts not in the library, in release order, cached a day per language; `[]` for a set with no TMDB id (an NFO set) or with lookups off; 404 unknown collection |
 | GET | `/api/upcoming` | `[{titleId, show, poster?, backdrop?, nextAirDate, nextEpisode?: {season, episode, name}}]` library series airing today or later, soonest first, max 50 |
 | GET | `/api/metadata/search?kind=movie\|series&q=&year=` | `[{tmdbId, title, originalTitle?, year, overview?, poster?, score}]` best first |
 | GET | `/api/metadata/preview/{movie\|series}/{tmdbId}` | `TitlePreview` of a title outside the library, from TMDB, not stored; stops when the client goes; 404 unknown, 400 bad kind, 409 lookups off / no TMDB key, 502 TMDB unreachable |

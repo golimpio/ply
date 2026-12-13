@@ -356,6 +356,7 @@ async function open(browser, width, opts = {}) {
     if (p === '/api/titles') return json(route, GENRE_TITLES[u.searchParams.get('genre')] ?? []);
     if (p === '/api/collections') return json(route, opts.items ? [] : COLLECTIONS);
     if (p === '/api/collections/9') return json(route, COLLECTION);
+    if (p === '/api/collections/9/missing') return json(route, []);
     if (p === '/api/people') return json(route, PEOPLE);
     if (p === '/api/people/31') return json(route, PERSON);
     if (p === '/api/people/31/filmography') return json(route, FILMOGRAPHY);

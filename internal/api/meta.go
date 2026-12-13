@@ -348,6 +348,53 @@ func (s *Server) handleCollection(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (s *Server) handleCollectionMissing(w http.ResponseWriter, r *http.Request) {
+	id, ok := parseID(w, r, "collection")
+	if !ok {
+		return
+	}
+	if s.Metadata == nil {
+		if _, err := s.Store.GetCollection(r.Context(), id); errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "collection not found")
+			return
+		} else if err != nil {
+			s.internalError(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, []CollectionMissingEntry{})
+		return
+	}
+	entries, err := s.Metadata.CollectionMissing(r.Context(), id)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		writeError(w, http.StatusNotFound, "collection not found")
+		return
+	case errors.Is(err, metadata.ErrLookupsOff):
+		entries = nil
+	case r.Context().Err() != nil:
+		return
+	case err != nil:
+		s.Logger.Debug("metadata: collection missing", "collection", id, "err", err)
+	}
+	out := make([]CollectionMissingEntry, 0, len(entries))
+	for _, e := range entries {
+		out = append(out, CollectionMissingEntry{
+			Kind:          e.Kind,
+			TMDBID:        e.TMDBID,
+			Title:         e.Title,
+			OriginalTitle: e.OriginalTitle,
+			Year:          e.Year,
+			ReleaseDate:   e.ReleaseDate,
+			Poster:        s.imageURL(e.Poster, posterSize),
+			Backdrop:      s.imageURL(e.Backdrop, backdropSize),
+			Rating:        e.Rating,
+			VoteCount:     e.VoteCount,
+			Popularity:    e.Popularity,
+		})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
 // ---- shows ----
 
 // showNames resolves {name}: exact, else the way the show filter does, without

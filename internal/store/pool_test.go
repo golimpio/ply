@@ -303,6 +303,10 @@ func reads() []routed {
 		{name: "Genres", call: func(ctx context.Context, s *Store) error { _, err := s.Genres(ctx); return err }},
 		{name: "Collections", call: func(ctx context.Context, s *Store) error { _, err := s.Collections(ctx); return err }},
 		{name: "GetCollection", call: func(ctx context.Context, s *Store) error { _, err := s.GetCollection(ctx, 1); return nf(err) }},
+		{name: "LibraryTMDBIDs", call: func(ctx context.Context, s *Store) error {
+			_, err := s.LibraryTMDBIDs(ctx, KindMovie, []int64{1})
+			return err
+		}},
 		{name: "MergedPerson", call: func(ctx context.Context, s *Store) error { _, err := s.MergedPerson(ctx, 1); return nf(err) }},
 		{name: "GetPerson", call: func(ctx context.Context, s *Store) error { _, err := s.GetPerson(ctx, 1); return nf(err) }},
 		{name: "GetTitleVideos", call: func(ctx context.Context, s *Store) error { _, err := s.GetTitleVideos(ctx, 1); return nf(err) }},

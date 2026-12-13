@@ -56,8 +56,11 @@ type Genre struct {
 }
 
 type CollectionRef struct {
-	ID   int64  `json:"id"`
-	Name string `json:"name"`
+	ID       int64  `json:"id"`
+	Name     string `json:"name"`
+	Poster   string `json:"poster,omitempty"`
+	Backdrop string `json:"backdrop,omitempty"`
+	Count    int    `json:"count,omitempty"`
 }
 
 type CastMember struct {
@@ -225,6 +228,21 @@ type CollectionDetail struct {
 	Poster   string      `json:"poster,omitempty"`
 	Backdrop string      `json:"backdrop,omitempty"`
 	Titles   []TitleCard `json:"titles"`
+}
+
+// CollectionMissingEntry is an entry of GET /api/collections/{id}/missing.
+type CollectionMissingEntry struct {
+	Kind          string  `json:"kind"`
+	TMDBID        int64   `json:"tmdbId,omitempty"`
+	Title         string  `json:"title"`
+	OriginalTitle string  `json:"originalTitle,omitempty"`
+	Year          int     `json:"year,omitempty"`
+	ReleaseDate   string  `json:"releaseDate,omitempty"`
+	Poster        string  `json:"poster,omitempty"`
+	Backdrop      string  `json:"backdrop,omitempty"`
+	Rating        float64 `json:"rating,omitempty"`
+	VoteCount     int     `json:"voteCount,omitempty"`
+	Popularity    float64 `json:"popularity,omitempty"`
 }
 
 // EpisodeInfo is the metadata of one episode.
@@ -469,6 +487,16 @@ func (s *Server) titleCards(cards []store.TitleCard, primary string) []TitleCard
 	return out
 }
 
+func (s *Server) collectionRef(c store.Collection, count int) CollectionRef {
+	return CollectionRef{
+		ID:       c.ID,
+		Name:     c.Name,
+		Poster:   s.imageURL(c.Poster, posterSize),
+		Backdrop: s.imageURL(c.Backdrop, backdropSize),
+		Count:    count,
+	}
+}
+
 func (s *Server) titleDetail(d store.TitleDetail, primary string) *TitleDetail {
 	out := &TitleDetail{
 		TitleCard: s.titleCard(d.TitleCard, primary), Ratings: ratingEntries(d.Ratings),
@@ -486,12 +514,13 @@ func (s *Server) titleDetail(d store.TitleDetail, primary string) *TitleDetail {
 		out.Genres = append(out.Genres, Genre{ID: g.ID, Name: g.Name})
 	}
 	if d.Collection != nil {
-		out.Collection = &CollectionRef{ID: d.Collection.ID, Name: d.Collection.Name}
+		c := s.collectionRef(*d.Collection, d.CollectionCounts[d.Collection.ID])
+		out.Collection = &c
 	}
 	if len(d.Collections) > 0 {
 		out.Collections = make([]CollectionRef, len(d.Collections))
 		for i, c := range d.Collections {
-			out.Collections[i] = CollectionRef{ID: c.ID, Name: c.Name}
+			out.Collections[i] = s.collectionRef(c, d.CollectionCounts[c.ID])
 		}
 	} else if out.Collection != nil {
 		out.Collections = []CollectionRef{*out.Collection}

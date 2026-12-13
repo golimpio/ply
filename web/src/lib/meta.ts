@@ -5,6 +5,7 @@ import {
   imageSrcset,
   imageUrl,
   mediaUrl,
+  type CollectionRef,
   type CrewMember,
   type ItemSummary,
   type MetadataStatus,
@@ -296,12 +297,12 @@ export function versionLabel(i: Pick<ItemSummary, 'height' | 'hdr'> & { containe
 export function titleCollections(
   meta:
     | {
-        collection?: { id: number; name: string } | null;
-        collections?: { id: number; name: string }[] | null;
+        collection?: CollectionRef | null;
+        collections?: CollectionRef[] | null;
       }
     | undefined
     | null,
-): { id: number; name: string }[] {
+): CollectionRef[] {
   if (meta?.collections?.length) return meta.collections;
   if (meta?.collection) return [meta.collection];
   return [];

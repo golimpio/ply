@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { api, type PersonFilmographyEntry, type TitlePreview } from '../lib/api';
+  import { api, type PreviewItem, type TitlePreview } from '../lib/api';
   import { entryRating, imdbTitleUrl, tmdbTitleUrl } from '../lib/credits';
   import { CREDIT_LINES, posterImg, runtimeLabel } from '../lib/meta';
   import { openSearch } from '../lib/palette.svelte';
@@ -8,10 +8,11 @@
   import Picture from './Picture.svelte';
   import Rating from './Rating.svelte';
 
-  // A person's credit outside the library: what the filmography says of it at once (poster, year,
-  // the part), and more from TMDB as it comes in the background (plot, people, genres). The dialog
-  // can be closed meanwhile, which drops the fetch; once the details are in, it grows to show them.
-  let { entry, open = $bindable(false) }: { entry: PersonFilmographyEntry; open: boolean } = $props();
+  // A person's credit or collection title outside the library: what the list says at once
+  // (poster, year, role), and more from TMDB as it comes in the background (plot, people, genres).
+  // The dialog can be closed meanwhile, which drops the fetch; once the details are in, it grows to
+  // show them.
+  let { entry, open = $bindable(false) }: { entry: PreviewItem; open: boolean } = $props();
 
   let preview = $state<TitlePreview | null>(null);
   let loading = $state(false);

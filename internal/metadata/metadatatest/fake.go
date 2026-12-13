@@ -51,7 +51,9 @@ type Fake struct {
 	// is a 404.
 	TrailerLists map[int64][]store.Video
 	// What CombinedCredits returns by the person's TMDB id; an id that is not here is a 404.
-	Filmography   map[int64]*metadata.PersonCombinedCredits
+	Filmography map[int64]*metadata.PersonCombinedCredits
+	// What Collection returns by the collection's TMDB id; an id that is not here is a 404.
+	Collections   map[int64]*metadata.CollectionDetails
 	ChangedMovies []int64
 	ChangedShows  []int64
 	// ImageBase is where ImageURL points (an httptest server serving images).
@@ -250,6 +252,17 @@ func (f *Fake) CombinedCredits(ctx context.Context, id int64) (*metadata.PersonC
 	c, ok := f.Filmography[id]
 	if !ok {
 		return nil, notFound(fmt.Sprintf("GET /person/%d/combined_credits", id))
+	}
+	return c, nil
+}
+
+func (f *Fake) Collection(ctx context.Context, id int64) (*metadata.CollectionDetails, error) {
+	if err := f.enter(ctx, "Collection(%d)", id); err != nil {
+		return nil, err
+	}
+	c, ok := f.Collections[id]
+	if !ok {
+		return nil, notFound(fmt.Sprintf("GET /collection/%d", id))
 	}
 	return c, nil
 }

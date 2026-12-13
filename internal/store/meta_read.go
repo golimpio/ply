@@ -58,29 +58,30 @@ type CrewMember struct {
 // TitleDetail is a title of the library with everything the item page shows.
 type TitleDetail struct {
 	TitleCard
-	TMDBID        int64
-	IMDbID        string
-	TVDBID        int64
-	OriginalTitle string
-	SortTitle     string
-	Overview      string
-	Tagline       string
-	ReleaseDate   string
-	EndDate       string
-	Status        string
-	RuntimeMin    int
-	VoteCount     int
-	Certification string
-	Logo          string
-	Genres        []Genre
-	Collection    *Collection
-	Collections   []Collection
-	Cast          []CastMember
-	Crew          []CrewMember
-	Source        string
-	EpisodeOrder  string // a show's: aired, dvd or absolute
-	Locked        bool
-	FetchedAt     int64
+	TMDBID           int64
+	IMDbID           string
+	TVDBID           int64
+	OriginalTitle    string
+	SortTitle        string
+	Overview         string
+	Tagline          string
+	ReleaseDate      string
+	EndDate          string
+	Status           string
+	RuntimeMin       int
+	VoteCount        int
+	Certification    string
+	Logo             string
+	Genres           []Genre
+	Collection       *Collection
+	Collections      []Collection
+	CollectionCounts map[int64]int
+	Cast             []CastMember
+	Crew             []CrewMember
+	Source           string
+	EpisodeOrder     string // a show's: aired, dvd or absolute
+	Locked           bool
+	FetchedAt        int64
 
 	// MatchState is that of the first file (or show); NeedsReview is set when
 	// any file (or show) linked to the title needs review.
@@ -332,6 +333,15 @@ func getTitleDetail(ctx context.Context, q queryer, id int64) (TitleDetail, erro
 	if d.Cast, d.Crew, err = titleCredits(ctx, q, id); err != nil {
 		return TitleDetail{}, err
 	}
+	if len(d.Collections) > 0 {
+		ids := make([]int64, len(d.Collections))
+		for i, c := range d.Collections {
+			ids[i] = c.ID
+		}
+		if d.CollectionCounts, err = collectionCounts(ctx, q, ids); err != nil {
+			return TitleDetail{}, err
+		}
+	}
 
 	stateQuery, reviewQuery, key := `SELECT match_state FROM items WHERE id = ?`,
 		`SELECT COALESCE(MAX(needs_review), 0) FROM items WHERE title_id = ?`, any(d.ItemID)
@@ -431,6 +441,12 @@ type CollectionCount struct {
 	SeriesCount int
 }
 
+const collectionMembers = `(
+		SELECT collection_id, id AS title_id FROM titles WHERE collection_id IS NOT NULL
+		UNION
+		SELECT collection_id, title_id FROM title_collections
+	)`
+
 // Collections lists the collections of library titles with how many titles each
 // has, by name. A collection without a title in the library is left out, and a
 // title in several collections counts in each.
@@ -440,11 +456,7 @@ func (s *Store) Collections(ctx context.Context) ([]CollectionCount, error) {
 			COALESCE(SUM(CASE WHEN t.kind = 'movie' THEN 1 ELSE 0 END), 0),
 			COALESCE(SUM(CASE WHEN t.kind = 'series' THEN 1 ELSE 0 END), 0)
 		FROM collections c
-		JOIN (
-			SELECT collection_id, id AS title_id FROM titles WHERE collection_id IS NOT NULL
-			UNION
-			SELECT collection_id, title_id FROM title_collections
-		) m ON m.collection_id = c.id
+		JOIN `+collectionMembers+` m ON m.collection_id = c.id
 		JOIN titles t ON t.id = m.title_id
 		WHERE `+libraryTitle+`
 		GROUP BY c.id ORDER BY LOWER(c.name), c.id`)
@@ -526,6 +538,58 @@ func titleCollections(ctx context.Context, q queryer, titleID int64) ([]Collecti
 		collections = append(collections, c)
 	}
 	return collections, rows.Err()
+}
+
+func collectionCounts(ctx context.Context, q queryer, ids []int64) (map[int64]int, error) {
+	rows, err := q.QueryContext(ctx, `
+		SELECT m.collection_id, COUNT(*)
+		FROM `+collectionMembers+` m
+		JOIN titles t ON t.id = m.title_id
+		WHERE m.collection_id IN (`+placeholders(len(ids))+`) AND `+libraryTitle+`
+		GROUP BY m.collection_id`, idArgs(ids)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make(map[int64]int, len(ids))
+	for rows.Next() {
+		var id int64
+		var count int
+		if err := rows.Scan(&id, &count); err != nil {
+			return nil, err
+		}
+		out[id] = count
+	}
+	return out, rows.Err()
+}
+
+// LibraryTMDBIDs reports which of tmdbIDs exist as library titles of kind.
+func (s *Store) LibraryTMDBIDs(ctx context.Context, kind string, tmdbIDs []int64) (map[int64]bool, error) {
+	out := make(map[int64]bool)
+	if len(tmdbIDs) == 0 {
+		return out, nil
+	}
+	err := s.snapshot(ctx, func(q queryer) error {
+		args := append([]any{kind}, idArgs(tmdbIDs)...)
+		rows, err := q.QueryContext(ctx, `
+			SELECT t.tmdb_id
+			FROM titles t
+			WHERE t.kind = ? AND t.tmdb_id IN (`+placeholders(len(tmdbIDs))+`) AND `+libraryTitle,
+			args...)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id int64
+			if err := rows.Scan(&id); err != nil {
+				return err
+			}
+			out[id] = true
+		}
+		return rows.Err()
+	})
+	return out, err
 }
 
 func getCollection(ctx context.Context, q queryer, id int64) (Collection, error) {

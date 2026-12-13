@@ -301,6 +301,7 @@ All image URLs are relative and carry `?token=` like other media URLs.
 | GET | `/api/collections` | `[{id, name, poster?, backdrop?, count}]` (by name; only collections with a title in the library) |
 | GET | `/api/titles?genre=&collection=&person=` | `[TitleCard]` |
 | GET | `/api/collections/{id}` | `{id, name, overview, poster, backdrop, titles:[TitleCard]}` (release order) |
+| GET | `/api/collections/{id}/missing` | `[CollectionMissingEntry]` the TMDB parts not in the library (release order; cached 24 h per language; `[]` for an NFO set or with lookups off) |
 | GET | `/api/upcoming` | `[{titleId, show, poster?, backdrop?, nextAirDate, nextEpisode?: {season, episode, name}}]` — series with a file in the library whose `next_air_date` is today (server's local date) or later, soonest first (by name within a day), at most 50; `nextEpisode` is absent when TMDB did not say which episode; `[]` when none |
 | GET | `/api/metadata/search?kind=movie\|series&q=&year=` | `[{tmdbId, title, originalTitle, year, overview, poster, score}]` for the fix dialog |
 | GET | `/api/metadata/preview/{movie\|series}/{tmdbId}` | `TitlePreview {kind, tmdbId, imdbId?, title, originalTitle?, year, overview?, tagline?, releaseDate?, endDate?, status?, runtimeMin?, certification?, poster?, backdrop?, genres:[name], cast:[{tmdbId?, name, role?, profile?}] /*12 best billed*/, crew:[…] /*creators, directors, writers; role = job*/}`: a title outside the library, asked of TMDB each time (10 s at most) and never stored; a request the client drops stops the fetch |

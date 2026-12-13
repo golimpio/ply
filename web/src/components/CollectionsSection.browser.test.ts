@@ -1,20 +1,26 @@
-// The Collections section on a film and on a show. What follows opens with its own top hairline (File
-// and playback on a film, the Cast rail on a show), so a line under the last collection row would sit
-// a little above a second one. Chrome computes the styles: no fake of them here.
-import '../styles/tokens.css'; // --line, which the component's own stylesheet resolves against
+// The Collections section on a film and on a show renders each collection as a 2:3 poster card.
+import '../app.css';
 import { flushSync, mount, unmount } from 'svelte';
 import { describe, expect, it } from 'vitest';
+import type { CollectionRef } from '../lib/api';
 import CollectionsSection from './CollectionsSection.svelte';
 
-function render(...names: string[]) {
+function render(...items: Partial<CollectionRef>[]) {
   const target = document.body.appendChild(document.createElement('div'));
-  const component = mount(CollectionsSection, {
-    target,
-    props: { collections: names.map((name, i) => ({ id: i + 1, name })) },
-  });
+  const collections: CollectionRef[] = items.map((c, i) => ({
+    id: c.id ?? i + 1,
+    name: c.name ?? `Collection ${i + 1}`,
+    poster: c.poster,
+    backdrop: c.backdrop,
+    count: c.count,
+  }));
+  const component = mount(CollectionsSection, { target, props: { collections } });
   flushSync();
   return {
-    rows: [...target.querySelectorAll<HTMLAnchorElement>('.collection-row')],
+    target,
+    heading: target.querySelector<HTMLHeadingElement>('#collections-title'),
+    grid: target.querySelector<HTMLUListElement>('.collections-grid'),
+    cards: [...target.querySelectorAll<HTMLAnchorElement>('a.card.poster')],
     close() {
       unmount(component);
       target.remove();
@@ -22,28 +28,43 @@ function render(...names: string[]) {
   };
 }
 
-const hairline = (el: Element) => getComputedStyle(el).borderBottomWidth;
-
-describe('CollectionsSection hairlines', () => {
-  it('rules between the collections and leaves the last one to the section below', () => {
-    const { rows, close } = render('Alienoid Collection', 'The Mann Collection');
+describe('CollectionsSection poster cards', () => {
+  it('renders collections as 2:3 poster cards with title, link and optional title count', () => {
+    const { heading, grid, cards, close } = render(
+      { id: 9, name: 'Lemmy Caution Series', poster: '/api/images/tmdb/w500/p9.jpg', count: 1 },
+      { id: 12, name: 'The Mann Collection', count: 3 },
+    );
     try {
-      expect(rows).toHaveLength(2);
-      expect(hairline(rows[0])).toBe('1px'); // positive control: a row does draw its hairline
-      expect(hairline(rows[1])).toBe('0px'); // and the last one draws none, or it doubles the next
+      expect(heading?.textContent).toBe('Collections');
+      expect(grid).not.toBeNull();
+      expect(getComputedStyle(grid!).display).toBe('grid');
+      expect(cards).toHaveLength(2);
+      expect(cards[0].getAttribute('href')).toBe('#/collection/9');
+      expect(cards[0].textContent).toContain('Lemmy Caution Series');
+      expect(cards[0].textContent).toContain('1 title');
+      expect(cards[1].textContent).toContain('3 titles');
+      const rect = cards[0].querySelector('.frame')!.getBoundingClientRect();
+      expect(rect.height).toBeGreaterThan(rect.width);
     } finally {
       close();
     }
   });
 
-  it('rules under no row when there is one collection', () => {
-    const { rows, close } = render('Alienoid Collection');
+  it('uses singular Collection heading for one item and renders nothing when empty', () => {
+    const one = render({ id: 4, name: 'Lemmy Caution Series', count: 1 });
     try {
-      expect(rows).toHaveLength(1);
-      expect(getComputedStyle(rows[0]).display).toBe('flex'); // positive control: the styles are in
-      expect(hairline(rows[0])).toBe('0px');
+      expect(one.heading?.textContent).toBe('Collection');
+      expect(one.cards).toHaveLength(1);
     } finally {
-      close();
+      one.close();
+    }
+
+    const empty = render();
+    try {
+      expect(empty.heading).toBeNull();
+      expect(empty.cards).toHaveLength(0);
+    } finally {
+      empty.close();
     }
   });
 });

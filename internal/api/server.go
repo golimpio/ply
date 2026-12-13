@@ -237,6 +237,7 @@ func New(o Options) *Server {
 	mux.HandleFunc("PUT /api/titles/{id}/watched", s.handleTitleWatched)
 	mux.HandleFunc("GET /api/collections", s.handleCollections)
 	mux.HandleFunc("GET /api/collections/{id}", s.handleCollection)
+	mux.HandleFunc("GET /api/collections/{id}/missing", s.handleCollectionMissing)
 	mux.HandleFunc("GET /api/upcoming", s.handleUpcoming)
 	mux.HandleFunc("GET /api/images/tmdb/{size}/{file}", s.handleTMDBImage)
 	mux.HandleFunc("GET /api/images/tvdb/{size}/{path...}", s.handleTVDBImage)

@@ -327,6 +327,14 @@ export type TitleSource = 'tvdb' | 'tmdb' | 'nfo' | 'mixed';
 /** How a TVDB show's files map to its episodes. */
 export type EpisodeOrder = 'aired' | 'dvd' | 'absolute';
 
+export interface CollectionRef {
+  id: number;
+  name: string;
+  poster?: string;
+  backdrop?: string;
+  count?: number;
+}
+
 export interface TitleDetail extends TitleCard {
   tmdbId?: number;
   tvdbId?: number;
@@ -343,8 +351,8 @@ export interface TitleDetail extends TitleCard {
   certification?: string;
   logo?: string;
   genres: Genre[];
-  collection?: { id: number; name: string };
-  collections?: { id: number; name: string }[];
+  collection?: CollectionRef;
+  collections?: CollectionRef[];
   cast: CastMember[];
   crew: CrewMember[];
   source: TitleSource;
@@ -441,7 +449,8 @@ export interface Person extends PersonCard {
   credits: PersonCredit[];
 }
 
-export interface PersonFilmographyEntry {
+/** Shared off-library preview shape used by CreditPreview (person filmography & missing collection parts). */
+export interface PreviewItem {
   kind: 'movie' | 'series' | string;
   tmdbId?: number;
   tvdbId?: number;
@@ -452,16 +461,21 @@ export interface PersonFilmographyEntry {
   releaseDate?: string;
   character?: string;
   job?: string;
-  department: string;
-  creditKind: 'cast' | 'crew' | string;
   poster?: string;
   backdrop?: string;
   rating?: number;
   voteCount?: number;
   popularity?: number;
   episodeCount?: number;
+}
+
+export interface PersonFilmographyEntry extends PreviewItem {
+  department: string;
+  creditKind: 'cast' | 'crew' | string;
   inLibrary: boolean;
 }
+
+export type CollectionMissingEntry = PreviewItem;
 
 /** A person of a TitlePreview: not one of the library's, so with no page of their own. */
 export interface PreviewCredit {
@@ -1499,6 +1513,11 @@ export const api = {
   async collection(id: number): Promise<CollectionDetail> {
     const c = await request<CollectionDetail>('GET', `/api/collections/${id}`);
     return { ...c, titles: (c.titles ?? []).map(normaliseRow) };
+  },
+
+  /** Titles belonging to a collection that are not in the library; [] when none or lookups are off. */
+  async collectionMissing(id: number): Promise<CollectionMissingEntry[]> {
+    return (await request<CollectionMissingEntry[] | null>('GET', `/api/collections/${id}/missing`)) ?? [];
   },
 
   /** Shows of the library whose next episode airs today or later, soonest first (at most 50). */

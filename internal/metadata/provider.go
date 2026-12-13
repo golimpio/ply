@@ -203,6 +203,10 @@ func (p *TMDB) CombinedCredits(ctx context.Context, id int64) (*PersonCombinedCr
 	return p.c.PersonCombinedCredits(ctx, id)
 }
 
+func (p *TMDB) Collection(ctx context.Context, id int64) (*CollectionDetails, error) {
+	return p.c.CollectionDetails(ctx, id)
+}
+
 func (p *TMDB) Changes(ctx context.Context, kind string, start, end time.Time) ([]int64, error) {
 	if kind == store.KindSeries {
 		return p.c.TVChanges(ctx, start, end)

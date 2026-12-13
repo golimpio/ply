@@ -210,8 +210,12 @@ func TestItemDetailCarriesTheTitleAndEpisodeMetadata(t *testing.T) {
 	if len(meta.Genres) != 2 || meta.Genres[0] != (Genre{ID: 28, Name: "Action"}) {
 		t.Errorf("genres = %+v", meta.Genres)
 	}
-	if meta.Collection == nil || meta.Collection.ID != m.collectionID || meta.Collection.Name != "The Matrix Collection" {
+	if meta.Collection == nil || meta.Collection.ID != m.collectionID || meta.Collection.Name != "The Matrix Collection" ||
+		meta.Collection.Poster != withTok("/api/images/tmdb/w500/cp.jpg") || meta.Collection.Count != 1 {
 		t.Errorf("collection = %+v", meta.Collection)
+	}
+	if len(meta.Collections) != 1 || meta.Collections[0].Poster != withTok("/api/images/tmdb/w500/cp.jpg") || meta.Collections[0].Count != 1 {
+		t.Errorf("collections = %+v", meta.Collections)
 	}
 	if len(meta.Cast) != 1 || meta.Cast[0].PersonID != m.personID || meta.Cast[0].Name != "Keanu Reeves" || meta.Cast[0].Character != "Neo" ||
 		meta.Cast[0].Profile != withTok("/api/images/tmdb/w185/keanu.jpg") {
@@ -375,6 +379,35 @@ func TestPersonFilmography(t *testing.T) {
 	// Lookups off: returns []
 	m.src.Set(m.fake, false)
 	gotOff := decode[[]PersonFilmographyEntry](t, m.get(fmt.Sprintf("/api/people/%d/filmography", m.personID)))
+	if len(gotOff) != 0 {
+		t.Errorf("lookups off = %+v, want empty", gotOff)
+	}
+}
+
+func TestCollectionMissing(t *testing.T) {
+	m := newMetaEnv(t, "")
+	m.fake.Collections = map[int64]*metadata.CollectionDetails{
+		2344: {
+			ID:   2344,
+			Name: "The Matrix Collection",
+			Parts: []metadata.MovieResult{
+				{ID: 603, Title: "The Matrix", ReleaseDate: "1999-03-30", PosterPath: "/mat.jpg"},
+				{ID: 604, Title: "The Matrix Reloaded", ReleaseDate: "2003-05-15", PosterPath: "/rel.jpg", VoteAverage: 7.0},
+			},
+		},
+	}
+
+	got := decode[[]CollectionMissingEntry](t, m.get(fmt.Sprintf("/api/collections/%d/missing", m.collectionID)))
+	if len(got) != 1 || got[0].TMDBID != 604 || got[0].Title != "The Matrix Reloaded" || got[0].Poster != "/api/images/tmdb/w500/rel.jpg" {
+		t.Errorf("collection missing = %+v", got)
+	}
+
+	wantJSONError(t, m.get("/api/collections/99999/missing"), 404)
+	wantJSONError(t, m.get("/api/collections/abc/missing"), 404)
+
+	// Lookups off: returns []
+	m.src.Set(m.fake, false)
+	gotOff := decode[[]CollectionMissingEntry](t, m.get(fmt.Sprintf("/api/collections/%d/missing", m.collectionID)))
 	if len(gotOff) != 0 {
 		t.Errorf("lookups off = %+v, want empty", gotOff)
 	}

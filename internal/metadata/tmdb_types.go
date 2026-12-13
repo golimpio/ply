@@ -26,11 +26,15 @@ type Configuration struct {
 // MovieResult is one hit of /search/movie, /find or a collection's parts.
 type MovieResult struct {
 	ID               int64   `json:"id"`
+	MediaType        string  `json:"media_type"`
 	Title            string  `json:"title"`
+	Name             string  `json:"name"`
 	OriginalTitle    string  `json:"original_title"`
+	OriginalName     string  `json:"original_name"`
 	OriginalLanguage string  `json:"original_language"`
 	Overview         string  `json:"overview"`
 	ReleaseDate      string  `json:"release_date"`
+	FirstAirDate     string  `json:"first_air_date"`
 	PosterPath       string  `json:"poster_path"`
 	BackdropPath     string  `json:"backdrop_path"`
 	Popularity       float64 `json:"popularity"`

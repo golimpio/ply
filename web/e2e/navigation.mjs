@@ -131,6 +131,8 @@ async function open(browser, opts = {}) {
     if (p === '/api/people/31') return json(route, PERSON);
     if (p === '/api/collections') return json(route, COLLECTIONS);
     if (p === '/api/collections/9') return json(route, { id: 9, name: 'The Mann Collection', titles: [] });
+    if (p === '/api/collections/9/missing') return json(route, [{ kind: 'movie', tmdbId: 949, title: 'Heat', year: 1995 }]);
+    if (p === '/api/metadata/preview/movie/949') return json(route, { kind: 'movie', tmdbId: 949, title: 'Heat', year: 1995, overview: 'Hunters and their prey.', genres: ['Crime'], cast: [], crew: [] });
     const m = p.match(/^\/api\/items\/(\d+)$/);
     const it = m && items.find((i) => i.id === Number(m[1]));
     if (it) return json(route, detail(it));
@@ -590,6 +592,15 @@ const scenarios = {
     check('a collection card says how many titles it has', card.includes('The Mann Collection') && card.includes('1 title'), card);
     await follow(page, '#/collection/9');
     check('the collection page opens', (await hash(page)) === '#/collection/9', await hash(page));
+    const missingHeading = page.locator('#missing-heading');
+    await missingHeading.waitFor();
+    check('Missing section renders below In release order', (await text(missingHeading)) === 'Missing1', await text(missingHeading));
+    const missingCard = page.locator('.missing-section a.card');
+    check('Missing card lists missing title', (await text(missingCard)).includes('Heat'), await text(missingCard));
+    await missingCard.click();
+    await page.locator('dialog[open] #dialog-title').waitFor();
+    check('clicking missing card opens preview dialog', (await text(page.locator('dialog[open] #dialog-title'))) === 'Heat');
+    await page.keyboard.press('Escape');
     await back(page).click();
     await until(async () => (await hash(page)) === '#/collections');
     check('Back returns to the Collections tab', (await hash(page)) === '#/collections', await hash(page));
