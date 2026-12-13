@@ -78,7 +78,7 @@ type apiSection struct {
 type apiMeta struct {
 	RatingKey string `json:"ratingKey"`
 	GUID      string `json:"guid"`
-	Guid      []struct {
+	GUIDs     []struct {
 		ID string `json:"id"`
 	} `json:"Guid"`
 	Type             string  `json:"type"`
@@ -157,7 +157,7 @@ func (s *APISource) Items(ctx context.Context) ([]Item, error) {
 
 func apiItem(m apiMeta, libKind Kind, typ string) Item {
 	var guidArray []string
-	for _, g := range m.Guid {
+	for _, g := range m.GUIDs {
 		guidArray = append(guidArray, g.ID)
 	}
 	it := Item{
