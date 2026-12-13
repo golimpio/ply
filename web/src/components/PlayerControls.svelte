@@ -55,6 +55,9 @@
     active = true,
     airplayAvailable = false,
     wireless = false,
+    castAvailable = false,
+    chromecast = false,
+    onCast,
     onAirPlay,
     receivers = [],
     onReceiver,
@@ -80,6 +83,9 @@
     active?: boolean;
     airplayAvailable?: boolean;
     wireless?: boolean;
+    castAvailable?: boolean;
+    chromecast?: boolean;
+    onCast?: () => void;
     onAirPlay?: () => void;
     /** The AirPlay targets found on the LAN (docs/AIRPLAY.md): offered by name beside the picker. */
     receivers?: Receiver[];
@@ -548,6 +554,7 @@
   bind:this={root}
   class="controls"
   class:hidden={!visible}
+  class:casting={wireless || chromecast}
   onfocusin={onFocusIn}
   onfocusout={(e) => {
     if (!root?.contains(e.relatedTarget as Node | null)) keyboardFocus = false;
@@ -697,6 +704,9 @@
         {:else}
           <button class="ctl" class:on={wireless} onclick={onAirPlay} aria-label="AirPlay" aria-pressed={wireless} title={wireless ? 'Playing on AirPlay' : 'Choose an AirPlay device'}><Icon name="airplay" /></button>
         {/if}
+      {/if}
+      {#if castAvailable && onCast}
+        <button class="ctl" class:on={chromecast} onclick={onCast} aria-label="Cast" aria-pressed={chromecast} title={chromecast ? 'Playing on Chromecast' : 'Cast to Chromecast'}><Icon name="cast" /></button>
       {/if}
       {#if pipSupported}
         <button class="ctl pip" onclick={togglePip} aria-label="Picture in picture"><Icon name="pip" /></button>
@@ -992,6 +1002,11 @@
     .volume,
     .time .muted {
       display: none;
+    }
+    /* While the picture is on another screen the ±10 s skip and Stop are the way to drive it. */
+    .controls.casting .ctl.skip,
+    .controls.casting .ctl.stop {
+      display: inline-grid;
     }
   }
 </style>

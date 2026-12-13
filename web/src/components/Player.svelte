@@ -4,8 +4,9 @@
   import { api, ApiError, mediaUrl, type ItemDetail, type Playback, type Receiver, type Stream, type Subtitle } from '../lib/api';
   import { messageOf } from '../lib/errors';
   import { EXTRA_LABELS } from '../lib/extras';
-  import { episodeLabel, formatAudioTrack, languageLabel, methodLabel } from '../lib/format';
+  import { episodeLabel, formatAudioTrack, formatClock, languageLabel, methodLabel } from '../lib/format';
   import { needsReceiverChoice, observeAirPlay, reachesTarget, showAirPlay, supportsAirPlay } from '../lib/airplay';
+  import { castMedia, castPaused, castPosition, castSeek, castStop, castToggle, initCast, observeCast } from '../lib/cast';
   import { Heartbeat } from '../lib/heartbeat';
   import { applyProgress } from '../lib/library.svelte';
   import { backdropImg } from '../lib/meta';
@@ -16,6 +17,8 @@
   import { MAX_SESSION_RESTARTS, sessionGone, sessionStopped } from '../lib/session';
   import { artSrc } from '../lib/ui-types';
   import AirPlayScreen from './AirPlayScreen.svelte';
+  import Icon from './Icon.svelte';
+  import Menu, { type MenuItem } from './Menu.svelte';
   import PlayerControls, { type Track } from './PlayerControls.svelte';
   import PlayLimit from './PlayLimit.svelte';
 
@@ -38,6 +41,9 @@
   /** The target the viewer chose: the play's URLs are on the address that it can reach. */
   let receiverId = $state('');
   let nativeAirPlay = false;
+  let chromecast = $state(false); // the picture is on a Chromecast
+  let castAvailable = $state(false);
+  let castError = $state('');
 
   let video = $state<HTMLVideoElement>();
   /** 'stopped': someone stopped this play on purpose (410), from another device or the Activity page. */
@@ -272,6 +278,10 @@
     if (next === subKey) return;
     const wasBurning = burnIndex !== undefined;
     subKey = next;
+    if (item?.id) {
+      if (next === null) sessionStorage.removeItem(`ply_sub_${item.id}`);
+      else sessionStorage.setItem(`ply_sub_${item.id}`, next);
+    }
     if (nativeAirPlay || wasBurning || burnIndex !== undefined) restart(); // a burned-in track is part of the stream
   }
 
@@ -313,12 +323,14 @@
   function onPlay() {
     startTicker();
     heartbeat.beat();
+    remotePaused = false;
   }
 
   function onPause() {
     stopTicker();
     progress.report();
     heartbeat.beat();
+    remotePaused = true;
   }
 
   function onEnded() {
@@ -638,6 +650,7 @@
     // A plain listener: it fires several times a second, and Svelte's handlers each set a timer.
     const onTimeUpdate = () => {
       progress.update();
+      remotePos = progress.position();
       if (!el || el.paused || el.seeking || el.readyState < 2) return;
       if (progress.target > 0 && el.currentTime < progress.target - 3) return;
       if (el.videoWidth > 0 || wireless) {
@@ -657,6 +670,11 @@
     subKey = defaultSubtitle(item.subtitles);
     void start(startSec);
     void loadReceivers();
+    initCast();
+    observeCast((s) => {
+      castAvailable = s.available;
+      chromecast = s.connected;
+    });
     const targets = setInterval(() => void loadReceivers(), 30_000);
     return () => {
       destroyed = true;
@@ -706,6 +724,78 @@
     airplayError = el && showAirPlay(el) ? '' : 'AirPlay could not open. Try choosing a device again.';
   }
 
+  // ---- the fixed remote (browsing while AirPlay owns the picture) ----
+  let remotePos = $state(0);
+  let remotePaused = $state(false);
+
+  function remoteToggle() {
+    if (chromecast) castToggle();
+    else if (el) {
+      if (el.paused) void el.play().catch(() => {});
+      else el.pause();
+    }
+  }
+
+  function remoteSkip(by: number) {
+    if (chromecast) castSeek(remotePos + by);
+    else if (el) {
+      el.currentTime = Math.max(0, el.currentTime + by);
+      progress.report(true);
+    }
+  }
+
+  function remoteStop() {
+    if (chromecast) castStop();
+    onStop?.();
+  }
+
+  async function startCast() {
+    castError = '';
+    try {
+      const at = progress.position();
+      const pb = await api.playback(item.id, { profile: 'chromecast', startSec: at > 0 ? at : undefined });
+      await castMedia({
+        url: pb.url,
+        title,
+        subtitle,
+        poster: artSrc(item, 'backdrop') || undefined,
+        positionSec: pb.startSec ?? at,
+      });
+      el?.pause();
+      chromecast = true;
+    } catch (e) {
+      castError = messageOf(e);
+    }
+  }
+
+  // The receiver's position and pause, polled for the remote's hairline and button.
+  $effect(() => {
+    if (!chromecast) return;
+    const t = setInterval(() => {
+      remotePos = castPosition();
+      remotePaused = castPaused();
+    }, 1000);
+    return () => clearInterval(t);
+  });
+
+  const remoteMenu = $derived<MenuItem[]>(
+    [
+      ...(audioTracks.length > 1
+        ? audioTracks.map((a) => ({
+            label: a.label,
+            run: () => selectAudio(a.id),
+            checked: (audioIndex ?? playback?.audioIndex) === a.id,
+          }))
+        : []),
+      ...(subtitleTracks.length
+        ? [
+            { label: 'No subtitles', run: () => selectSubtitle(null), checked: subKey === null },
+            ...subtitleTracks.map((s) => ({ label: s.label, run: () => selectSubtitle(s.id), checked: subKey === s.id })),
+          ]
+        : []),
+    ],
+  );
+
   const title = $derived(
     item.kind === 'episode'
       ? item.episodeTitle || item.title
@@ -744,8 +834,10 @@
 <!-- How this is being played, in the top bar: the badge, and why on demand. -->
 {#snippet how()}
   {#if wireless}<span class="airplay-status" role="status">Playing on AirPlay</span>{/if}
+  {#if chromecast}<span class="airplay-status" role="status">Playing on Chromecast</span>{/if}
   {#if airplayNotice && !wireless}<span class="airplay-status" role="status">{airplayNotice}</span>{/if}
   {#if airplayError}<span role="alert">{airplayError}</span>{/if}
+  {#if castError}<span role="alert">{castError}</span>{/if}
   {#if playback}
     <details class="why">
       <summary title="Playback details" aria-label="Playback details">
@@ -801,6 +893,9 @@
         {active}
         {airplayAvailable}
         {wireless}
+        {castAvailable}
+        {chromecast}
+        onCast={startCast}
         onAirPlay={pickAirPlay}
         receivers={airplayChoice ? receivers : []}
         onReceiver={connectReceiver}
@@ -837,12 +932,20 @@
   </div>
 </div>
 
-{#if !active && wireless}
-  <div class="remote panel-card" aria-label="AirPlay playback">
-    <span class="truncate">AirPlay · {title}</span>
+{#if !active && (wireless || chromecast)}
+  <div class="remote panel-card" aria-label={chromecast ? 'Chromecast playback' : 'AirPlay playback'}>
+    <span class="remote-name truncate">{chromecast ? 'Chromecast' : 'AirPlay'}{airplayTargetName && !chromecast ? ` · ${airplayTargetName}` : ''}</span>
+    <button class="btn icon" onclick={() => remoteSkip(-10)} aria-label="Back 10 seconds"><Icon name="back10" /></button>
+    <button class="btn icon" onclick={remoteToggle} aria-label={remotePaused ? 'Play' : 'Pause'}><Icon name={remotePaused ? 'play' : 'pause'} /></button>
+    <button class="btn icon" onclick={() => remoteSkip(10)} aria-label="Forward 10 seconds"><Icon name="fwd10" /></button>
+    <div class="remote-progress" aria-hidden="true">
+      <span style:width="{item.durationSec ? (remotePos / item.durationSec) * 100 : 0}%"></span>
+    </div>
+    <span class="remote-clock tabular">{formatClock(remotePos)}</span>
+    {#if remoteMenu.length}<Menu items={remoteMenu} text="Audio & subtitles" />{/if}
     <!-- Like other back links, this fixed controller is not a library scroll anchor. -->
     <a class="btn back" href={href.play(item.id)}>Controls</a>
-    <button class="btn" onclick={onStop}>Stop AirPlay</button>
+    <button class="btn" onclick={remoteStop}>Disconnect</button>
   </div>
 {/if}
 
@@ -865,7 +968,7 @@
   .remote {
     position: fixed;
     z-index: var(--z-player);
-    bottom: calc(var(--tabbar-h) + var(--chip-gap) + env(safe-area-inset-bottom));
+    bottom: calc(var(--chip-gap) + env(safe-area-inset-bottom));
     left: var(--gutter);
     right: var(--gutter);
     display: flex;
@@ -874,13 +977,38 @@
     gap: var(--chip-gap);
     padding: var(--gutter-player);
   }
+  /* The tab bar is only on phones: the bar leaves room for it below 600 px, none above. */
+  @media (max-width: 600px) {
+    .remote {
+      bottom: calc(var(--tabbar-h) + var(--chip-gap) + env(safe-area-inset-bottom));
+    }
+  }
   .remote,
   .why-body {
     box-shadow: var(--shadow-popover);
   }
-  .remote span {
+  .remote-name {
     flex: 1;
     min-width: 0;
+    font-weight: var(--fw-semibold);
+  }
+  .remote-progress {
+    position: relative;
+    flex: 1;
+    min-width: 4rem;
+    height: 4px;
+    border-radius: var(--radius-xs);
+    background: var(--fill-track);
+    overflow: hidden;
+  }
+  .remote-progress span {
+    position: absolute;
+    inset: 0 auto 0 0;
+    background: var(--tint);
+  }
+  .remote-clock {
+    font-size: var(--fs-xs);
+    color: var(--text-muted);
   }
   .airplay-status {
     font-size: var(--fs-sm);

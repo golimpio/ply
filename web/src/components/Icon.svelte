@@ -23,6 +23,8 @@
     audio: 'M9 18V6l11-2v12M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM20 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z',
     // A rounded screen with the triangle set into its bottom edge: the modern AirPlay mark.
     airplay: 'M8.7 15.5H5.7A2.2 2.2 0 0 1 3.5 13.3V7.7A2.2 2.2 0 0 1 5.7 5.5H18.3A2.2 2.2 0 0 1 20.5 7.7V13.3A2.2 2.2 0 0 1 18.3 15.5H15.3M8.7 15.5 12 11.6 15.3 15.5Z',
+    // A screen with the cast arcs in its open corner: the Chromecast mark.
+    cast: 'M4 5h16v9.5h-4.5M5 19a2 2 0 1 0 0 .01M2.5 15.5a5.5 5.5 0 0 1 5.5 5.5M1 11.5a10 10 0 0 1 10 10',
     more: 'M6 12h.01M12 12h.01M18 12h.01',
     star: 'M12 4l2.4 5 5.4.6-4 3.7 1.1 5.3L12 16l-4.9 2.6 1.1-5.3-4-3.7 5.4-.6z',
     settings:

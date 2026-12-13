@@ -342,17 +342,17 @@ try {
     await s.seek(30);
     await s.playingAt('wireless seek', 30, 40);
     await s.click(CLOSE);
-    await until('minimized AirPlay controller', async () => await s.page.getByRole('button', { name: 'Stop AirPlay' }).count() === 1);
+    await until('minimized AirPlay controller', async () => await s.page.getByRole('button', { name: 'Disconnect' }).count() === 1);
     check('AirPlay browsing retains the exact media element', await s.page.evaluate(() => document.querySelector('video') === window.__originalVideo));
     check('AirPlay browsing neither starts nor deletes a stream', s.posts().length === 1 && s.deletes().length === 0, JSON.stringify(s.deletes()));
     await s.page.keyboard.press('k');
     check('AirPlay hidden controls do not steal library keyboard actions', !(await s.video()).paused);
     await s.page.getByRole('link', { name: 'Controls', exact: true }).click();
-    await until('full controls return', async () => !(await s.page.getByRole('button', { name: 'Stop AirPlay' }).count()));
+    await until('full controls return', async () => !(await s.page.getByRole('button', { name: 'Disconnect' }).count()));
     check('AirPlay returning reuses video and session', await s.page.evaluate(() => document.querySelector('video') === window.__originalVideo) && s.posts().length === 1);
     check('AirPlay returning retains the seek position', (await s.video()).t >= 30);
     await s.click(CLOSE);
-    await s.page.getByRole('button', { name: 'Stop AirPlay' }).click();
+    await s.page.getByRole('button', { name: 'Disconnect' }).click();
     await until('explicit stop releases the session', () => s.deletes().some((d) => d.id === 's1'));
     await until('explicit stop removes the player', async () => await s.page.locator('video').count() === 0);
     check('AirPlay stop sends one DELETE and starts no new stream', s.deletes().length === 1 && s.posts().length === 1);
@@ -410,7 +410,7 @@ try {
       ((await s.page.locator('.airplay-screen .where').textContent()) ?? '').includes('“Living Room Apple TV”'));
     // The screen says where the picture is; stopping stays the player's own business, as it is locally.
     check('the stage adds no second stop control',
-      (await s.page.getByRole('button', { name: 'Stop AirPlay' }).count()) === 0);
+      (await s.page.getByRole('button', { name: 'Disconnect' }).count()) === 0);
     await s.page.evaluate(() => window.__wireless(false));
     await until('the stage gone', async () => (await s.page.locator('.airplay-screen').count()) === 0);
   });
@@ -437,7 +437,7 @@ try {
     await sleep(350);
     check('AirPlay pagehide does not stop TV media or recreate its stream', s.deletes().length === 0 && s.posts().length === 1 && !(await s.video()).paused);
     await s.click(CLOSE);
-    await until('mini controller', async () => await s.page.getByRole('button', { name: 'Stop AirPlay' }).count() === 1);
+    await until('mini controller', async () => await s.page.getByRole('button', { name: 'Disconnect' }).count() === 1);
     await s.page.evaluate(() => window.__wireless(false));
     await until('ending AirPlay while browsing tears down the hidden local player', async () => await s.page.locator('video').count() === 0);
     await until('disconnect releases the stream', () => s.deletes().some((d) => d.id === 's1'));
@@ -508,11 +508,11 @@ try {
       await s.page.evaluate(() => window.__wireless(true));
       await until('wireless session', () => s.all('POST', '/api/sessions/s1/heartbeat').some((b) => b.body.wireless));
       await s.click(CLOSE);
-      await until('mini controller before terminal event', async () => await s.page.getByRole('button', { name: 'Stop AirPlay' }).count() === 1);
+      await until('mini controller before terminal event', async () => await s.page.getByRole('button', { name: 'Disconnect' }).count() === 1);
       if (terminal === 'remote stop') s.sessions.get('s1').stopped = true;
       else await s.page.evaluate((terminal) => document.querySelector('video').dispatchEvent(new Event(terminal === 'ended' ? 'ended' : 'error')), terminal);
       await until('terminal event releases the retained player', async () => await s.page.locator('video').count() === 0);
-      check(`AirPlay ${terminal} clears the mini controller`, await s.page.getByRole('button', { name: 'Stop AirPlay' }).count() === 0);
+      check(`AirPlay ${terminal} clears the mini controller`, await s.page.getByRole('button', { name: 'Disconnect' }).count() === 0);
       check(`AirPlay ${terminal} starts no replacement play`, s.posts().length === 1);
     });
   }
