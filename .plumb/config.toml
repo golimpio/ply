@@ -117,3 +117,14 @@ exec = ['make', 'build', 'tv']
 name = 'ios-build'
 timeout = '20m0s'
 working_dir = 'ios'
+
+[edits]
+relay_write_diff = true
+strict = true
+
+[git]
+allow_destructive = true
+allow_push = true
+
+[topology]
+max_file_size_bytes = 589824
