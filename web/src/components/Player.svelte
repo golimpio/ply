@@ -69,6 +69,7 @@
   let el: HTMLVideoElement | undefined;
   let hls: HlsType | undefined;
   let sessionId: string | undefined;
+  let castSessionId: string | undefined;
   let destroyed = false;
   let attempt = 0;
   /** Whether the current attempt plays once loaded; a retry at the limit keeps it (a paused player stays paused). */
@@ -99,9 +100,9 @@
    * means the server lost it (sessionLost); a 410 that someone stopped it (stoppedElsewhere).
    */
   const heartbeat = new Heartbeat({
-    send: (sid, pos, paused) => api.heartbeat(sid, pos, paused, nativeAirPlay ? wireless : undefined),
-    position: () => progress.position(),
-    paused: () => el?.paused ?? true,
+    send: (sid, pos, paused) => api.heartbeat(sid, pos, paused, nativeAirPlay ? wireless : chromecast || undefined),
+    position: () => (chromecast ? castPosition() : progress.position()),
+    paused: () => (chromecast ? castPaused() : (el?.paused ?? true)),
     onGone: (sid, pos) => {
       if (destroyed || sid !== sessionId) return;
       if (!sessionLost(attempt, pos, wantsToPlay())) fail('The server ended this stream.');
@@ -745,7 +746,14 @@
   }
 
   function remoteStop() {
-    if (chromecast) castStop();
+    if (chromecast) {
+      castStop();
+      heartbeat.stop();
+      if (castSessionId) {
+        void api.deleteSession(castSessionId);
+        castSessionId = undefined;
+      }
+    }
     onStop?.();
   }
 
@@ -761,8 +769,14 @@
         poster: artSrc(item, 'backdrop') || undefined,
         positionSec: pb.startSec ?? at,
       });
-      el?.pause();
+      // The picture is on the receiver: let go of the local play (its session ends with it), and take
+      // over the cast's session so its heartbeat keeps the lease and its position is saved.
+      release();
+      castSessionId = pb.sessionId;
+      if (castSessionId) heartbeat.start(castSessionId);
       chromecast = true;
+      remotePos = pb.startSec ?? at;
+      remotePaused = false;
     } catch (e) {
       castError = messageOf(e);
     }
