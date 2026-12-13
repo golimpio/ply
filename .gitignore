@@ -43,3 +43,6 @@ npm-debug.log*
 *.swp
 *.swo
 *~
+
+# Local screenshot scratch
+/.scratch/
