@@ -228,7 +228,7 @@ describe('the fallback parents', () => {
 
   it('replaces the entry with the parent when there is no previous view', () => {
     open('#/item/5');
-    expect(backTarget()).toEqual({ hash: '#/movies', label: 'Movies', previous: false });
+    expect(backTarget()).toEqual({ hash: '#/movies', label: 'Films', previous: false });
     const entries = history.length;
     goBack();
     expect(location.hash).toBe('#/movies');

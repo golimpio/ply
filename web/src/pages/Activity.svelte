@@ -603,7 +603,7 @@
     color: var(--text);
   }
   .btn.danger {
-    color: var(--text-inverse);
+    color: var(--on-danger);
     background: var(--danger);
     border-color: var(--danger);
   }

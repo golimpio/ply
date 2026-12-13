@@ -216,7 +216,7 @@
 
   const menu = $derived([
     {
-      label: isEpisode ? 'Fix the show’s match' : 'Fix the match',
+      label: isEpisode ? 'Fix the series’ match' : 'Fix the match',
       run: (): void => {
         fixing = true;
       },
@@ -396,7 +396,7 @@
     {#if needsReview}
       <div class="review-note" role="note">
         <Icon name="alert" />
-        <p>{isEpisode ? 'This might not be the right show.' : 'This might not be the right film.'}</p>
+        <p>{isEpisode ? 'This might not be the right series.' : 'This might not be the right film.'}</p>
         <button class="btn" onclick={() => (fixing = true)}>Check the match</button>
       </div>
     {/if}

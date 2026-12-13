@@ -12,6 +12,8 @@
 //
 // PLY_VISUAL_OUT (required) is where the PNGs go, one per shot and width (home-360.png, ...).
 // PLY_E2E_ONLY=<text>[,<text>...] takes only the shots whose name contains one of them.
+// PLY_VISUAL_THEME=light takes them in Warm Paper (the light theme); Cinema Dark otherwise. Give each
+// theme its own PLY_VISUAL_OUT: the file names are the same.
 //
 // Deterministic by construction: a fake clock (page.clock, so Date and the timers only move when
 // this script moves them), reduced motion, animations stopped and carets hidden for each shot, a
@@ -40,6 +42,7 @@ if (!out) {
   process.exit(2);
 }
 mkdirSync(out, { recursive: true });
+const theme = process.env.PLY_VISUAL_THEME === 'light' ? 'light' : 'dark';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(what, fn, ms = 10000) {
@@ -311,9 +314,11 @@ const CAP = {
 async function open(browser, width, opts = {}) {
   const context = await browser.newContext({
     viewport: { width, height: width < 600 ? 780 : width > 1280 ? 1080 : 900 }, deviceScaleFactor: 1,
-    reducedMotion: opts.motion ? 'no-preference' : 'reduce', colorScheme: 'dark',
+    reducedMotion: opts.motion ? 'no-preference' : 'reduce', colorScheme: theme,
     locale: 'en-US', timezoneId: 'UTC', serviceWorkers: 'block',
   });
+  // The app's own switch (lib/theme): read from storage before the first paint.
+  if (theme === 'light') await context.addInitScript(() => localStorage.setItem('ply.theme', 'light'));
   const page = await context.newPage();
   await page.clock.install({ time: FIXED });
   const errors = [];
@@ -550,7 +555,7 @@ const SHOTS = [
       await page.click('button:has-text("Add a folder")');
       await page.locator('dialog[open] .dir:has-text("Home")').click();
       await visible(page, 'dialog[open] ul[aria-label="Folders in /Users/me"]');
-      await page.locator('dialog[open] label:has-text("TV shows")').click();
+      await page.locator('dialog[open] label:has-text("Series")').click();
     },
   },
   {

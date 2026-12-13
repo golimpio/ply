@@ -78,9 +78,9 @@
   {:else if !movies.loaded}
     <GridSkeleton />
   {:else if all.length === 0}
-    <p class="muted">No movies yet. Point ply at a folder with <code>-media</code> and rescan.</p>
+    <p class="muted">No films yet. Point ply at a folder with <code>-media</code> and rescan.</p>
   {:else if shown.length === 0}
-    <p class="muted">No movies match these filters. <a href={href.moviesWith({ sort: view.sort })}>Clear filters</a></p>
+    <p class="muted">No films match these filters. <a href={href.moviesWith({ sort: view.sort })}>Clear filters</a></p>
   {:else}
     <JumpRail entries={letters} onjump={(i, focus, moving) => grid?.scrollToIndex(i, focus, moving)} />
     <VirtualGrid bind:this={grid} items={shown} key={(g) => g.key} {posters} railed={letters.length > 0} ratio={posters ? 3 / 2 : 9 / 16}>

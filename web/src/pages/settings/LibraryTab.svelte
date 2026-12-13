@@ -41,7 +41,7 @@
 
 <section aria-labelledby="folders-h">
   <h2 id="folders-h">Library folders</h2>
-  <p class="muted lead">Each folder holds movies or TV shows, never both. Changes take effect at once.</p>
+  <p class="muted lead">Each folder holds films or series, never both. Changes take effect at once.</p>
   <LibraryFolders />
 </section>
 
@@ -57,7 +57,7 @@
   {:else if !review.data}
     <div class="skeleton block" aria-busy="true"></div>
   {:else if !review.data.length}
-    <p class="muted">Every movie and show has a match.</p>
+    <p class="muted">Every film and series has a match.</p>
   {:else}
     <ul class="review">
       {#each review.data as r (`${r.kind}:${r.itemId ?? r.show}`)}
@@ -71,7 +71,7 @@
             </a>
             <p class="muted">
               {#if r.matchState === 'unmatched'}
-                Nothing found{r.kind === 'series' ? ' for this show' : ''}.
+                Nothing found{r.kind === 'series' ? ' for this series' : ''}.
               {:else if r.episodes?.length}
                 <!-- Flagged for its episodes: the entry can't say whether the match is also unsure. -->
                 {#if r.candidate}Matched with {r.candidate.title}{r.candidate.year ? ` (${r.candidate.year})` : ''}.{/if}

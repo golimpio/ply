@@ -559,11 +559,11 @@ const scenarios = {
     await page.clock.install();
     await page.goto(`${base}/#/settings?tab=details`);
     const line = page.locator('.status p').first();
-    await line.getByText('Looking up shows on TVDB…').waitFor();
+    await line.getByText('Looking up series on TVDB…').waitFor();
     await page.clock.runFor(3000);
     await sleep(200);
     await page.clock.runFor(3000);
-    await line.getByText('Shows are looked up on TVDB.').waitFor();
+    await line.getByText('Series are looked up on TVDB.').waitFor();
     check('the status was asked for again while the pass ran', hits['/api/metadata/status'] >= 3, `asked ${hits['/api/metadata/status']}x`);
     await sleep(300);
     const asked = hits['/api/metadata/status'];
@@ -604,7 +604,7 @@ const scenarios = {
       await context.close();
     }
     const cases = [
-      ['TVDB only', { keySet: false, tvdbKeySet: true }, /^No TMDB key, so movies wait for one\. Shows are looked up on TVDB\./, true],
+      ['TVDB only', { keySet: false, tvdbKeySet: true }, /^No TMDB key, so films wait for one\. Series are looked up on TVDB\./, true],
       ['no key at all', { keySet: false, tvdbKeySet: false, shows: '', showsLine: '' }, /^No TMDB key and no TVDB key/, false],
       ['both keys', { keySet: true, tvdbKeySet: true }, /^Everything has been looked up/, true], // positive control
     ];
@@ -710,8 +710,8 @@ const scenarios = {
     const box = dialog(page).locator('input[type="search"]');
     check('the box offers TVDB links for a show', /TVDB/.test((await box.getAttribute('placeholder')) ?? ''));
     await box.fill('tvdb:81189');
-    check('it says what was typed', (await text(dialog(page).locator('.pasted p'))) === 'TVDB show 81189');
-    await dialog(page).locator('button:has-text("Use this show")').click();
+    check('it says what was typed', (await text(dialog(page).locator('.pasted p'))) === 'TVDB series 81189');
+    await dialog(page).locator('button:has-text("Use this series")').click();
     await sleep(250);
     check('"tvdb:81189" sends {tvdb: "tvdb:81189"}', JSON.stringify(lastCall(calls, 'PUT', matchPath)?.body) === JSON.stringify({ tvdb: 'tvdb:81189' }), JSON.stringify(lastCall(calls, 'PUT', matchPath)?.body));
 
@@ -719,7 +719,7 @@ const scenarios = {
     await page.click('[role="menuitem"]:has-text("Fix the match")');
     await dialog(page).waitFor();
     await box.fill('https://thetvdb.com/series/breaking-bad');
-    await dialog(page).locator('button:has-text("Use this show")').click();
+    await dialog(page).locator('button:has-text("Use this series")').click();
     await sleep(250);
     check('a thetvdb.com address is sent as typed', JSON.stringify(lastCall(calls, 'PUT', matchPath)?.body) === JSON.stringify({ tvdb: 'https://thetvdb.com/series/breaking-bad' }));
     await context.close();
@@ -731,7 +731,7 @@ const scenarios = {
     await movie.page.click('[role="menuitem"]:has-text("Fix the match")');
     await dialog(movie.page).waitFor();
     await dialog(movie.page).locator('input[type="search"]').fill('tvdb:81189');
-    check('in a film’s dialog, a TVDB id is refused', (await dialog(movie.page).locator('text=TVDB has shows only').count()) === 1);
+    check('in a film’s dialog, a TVDB id is refused', (await dialog(movie.page).locator('text=TVDB has series only').count()) === 1);
     check('nothing to use', (await dialog(movie.page).locator('text=Use this film').count()) === 0);
     await movie.context.close();
   },
@@ -817,7 +817,7 @@ const scenarios = {
     check('at the API keys tab', (await dialog(page).locator('.error a:has-text("Open settings")').getAttribute('href')) === '#/settings?tab=keys');
     // TVDB not set up (the server's 409 for tvdb:… with no TVDB key) is said as the server says it.
     await dialog(page).locator('input[type="search"]').fill('tvdb:81189');
-    await dialog(page).locator('button:has-text("Use this show")').click();
+    await dialog(page).locator('button:has-text("Use this series")').click();
     await page.waitForFunction(() => document.querySelector('dialog[open] .error')?.textContent?.includes('not set up'), null, { timeout: 3000 }).catch(() => {});
     check('409 TVDB not set up: as the server says', (await text(err)).startsWith('TheTVDB is not set up: add a TVDB key in the settings'), await text(err));
     await context.close();
@@ -839,7 +839,7 @@ const scenarios = {
       await page.click('[role="menuitem"]:has-text("Fix the match")');
       await dialog(page).waitFor();
       await dialog(page).locator('input[type="search"]').fill(typed);
-      await dialog(page).locator('button:has-text("Use this show")').click();
+      await dialog(page).locator('button:has-text("Use this series")').click();
       await dialog(page).waitFor({ state: 'detached' });
       await sleep(400);
     };

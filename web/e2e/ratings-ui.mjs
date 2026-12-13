@@ -443,7 +443,7 @@ const scenarios = {
     check('shows, a minimum of 88: Lost only', JSON.stringify(t) === JSON.stringify(['Lost']), JSON.stringify(t));
     await page.goto(`${base}/#/shows?min=95`);
     await sleep(200);
-    check('none left: said, with a way back', (await text(page.locator('.page p.muted'))).startsWith('No shows match these filters.'));
+    check('none left: said, with a way back', (await text(page.locator('.page p.muted'))).startsWith('No series match these filters.'));
     await context.close();
   },
 

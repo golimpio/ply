@@ -217,6 +217,21 @@ async function until(fn, timeout = 3000) {
   }
   return false;
 }
+/** The web fonts arrive late, as from a slow share: the tabs widen after the first layout. */
+const slowFonts = (page) => page.route('**/*.woff2', async (r) => { await sleep(600); await r.continue(); });
+/** Until the tab row has stopped moving: its fonts in (they change the tabs' widths) and its scroll
+ *  to the selected tab over, the same for three reads in a row. */
+async function rowSettled(list) {
+  await list.evaluate(() => document.fonts.ready);
+  let last = '';
+  let same = 0;
+  await until(async () => {
+    const now = await list.evaluate((e) => `${e.scrollLeft} ${e.scrollWidth}`);
+    same = now === last ? same + 1 : 0;
+    last = now;
+    return same >= 2;
+  });
+}
 
 // The heading each tab opens with, and the requests that are its own (the app's own, such as
 // /api/scan and the activity feed, are made on every page).
@@ -652,6 +667,8 @@ const scenarios = {
 
   // Mutants caught: the page container not centred (or as wide as the screen); a side column of
   // tabs on a phone, or a row that wraps instead of scrolling.
+  // The phone row is centred again once the fonts are in (they arrive late here, on purpose).
+  // Mutant caught: Tabs centring only at mount (the last tab short of the end, Ratings off centre).
   async 'Layout: centred at 1920 px; a column of tabs on a wide screen, a row on a phone'(browser) {
     for (const [name, at, ready, block] of [
       ['Settings', '#/settings', TABS.library.heading, '.settings'],
@@ -691,10 +708,11 @@ const scenarios = {
     }
     {
       const { context, page } = await open(browser, { width: 375 });
+      await slowFonts(page);
       await page.goto(`${base}/#/settings?tab=keys`);
       await page.locator(TABS.keys.heading).waitFor();
-      await sleep(300);
       const list = page.locator('[role="tablist"]');
+      await rowSettled(list);
       const m = await list.evaluate((e) => ({ sw: e.scrollWidth, cw: e.clientWidth, sl: e.scrollLeft, h: e.getBoundingClientRect().height }));
       const tops = await page.locator('[role="tab"]').evaluateAll((ts) => new Set(ts.map((t) => Math.round(t.getBoundingClientRect().top))).size);
       check('375: the tabs are one row', tops === 1, `${tops} rows`);
@@ -711,10 +729,11 @@ const scenarios = {
     {
       // A tab in the middle of the row is centred in it, with a fade at both ends.
       const { context, page } = await open(browser, { width: 375 });
+      await slowFonts(page);
       await page.goto(`${base}/#/settings?tab=ratings`);
       await page.locator(TABS.ratings.heading).waitFor();
-      await sleep(300);
       const list = page.locator('[role="tablist"]');
+      await rowSettled(list);
       const row = await list.boundingBox();
       const t = await tab(page, 'ratings').boundingBox();
       const off = t.x + t.width / 2 - (row.x + row.width / 2);

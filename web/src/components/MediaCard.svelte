@@ -169,7 +169,7 @@
   .note {
     padding: var(--space-0150) var(--space-0500);
     border-radius: var(--radius-pill);
-    background: var(--accent);
+    background: var(--accent-fill);
     color: var(--on-accent);
     font-size: var(--fs-xs);
     font-weight: var(--fw-bold);

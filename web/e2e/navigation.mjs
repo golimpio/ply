@@ -311,9 +311,9 @@ const scenarios = {
   async 'A deep link has no previous view: Back goes to the parent and replaces the entry'(browser) {
     const { context, page } = await open(browser);
     const want = [
-      ['#/item/5', 'Movies', '#/movies'],
+      ['#/item/5', 'Films', '#/movies'],
       ['#/item/2001', 'Lost', '#/shows/Lost?s=1'],
-      ['#/shows/Lost', 'Shows', '#/shows'],
+      ['#/shows/Lost', 'Series', '#/shows'],
       ['#/person/31', 'Home', '#/'],
       ['#/collection/9', 'Collections', '#/collections'],
       ['#/genre/18', 'Home', '#/'],

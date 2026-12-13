@@ -195,6 +195,21 @@ Add `--target-min: 2.75rem` (44 px) and use it for shared buttons and chips, nar
 - Run `web-check`, `web-build`, `web-test`, the mocked `make e2e-web` suite, and `e2e:visual` in both themes. Cover the desktop, tablet and phone layouts, 200% zoom, an axe audit and the cast controller. Confirm before adding an audit dependency if its licence or policy requires approval.
 - Rebuild `bin/ply` using `ply-build`.
 
+### Status (2026-12-14)
+
+- **WP7** shipped in `3faca01` (AirPlay controller, and a Chromecast sender on Chromium). Open follow-ups: one Cast
+  session per receiver while several tabs cast, the position saved while casting, and the receiver's clock offset.
+- **WP8** shipped in `da4c16f`: a tile under every image until it has faded in, S01 codes on fallback season cards,
+  prefetch on card hover/touch and for the next episode, Play from the detail cache (never torn down by a library
+  refresh), and the 11-step type scale (before/after shots: sub-pixel changes only). Not done: the shared
+  TitleAbout/TitleDialogs extraction and one Versions/Subtitles control; the item page keeps its own.
+- **WP9** shipped: Films/Series copy, the axe and 200 % zoom suite (`e2e/a11y-ui.mjs`, axe-core as a dev dependency,
+  MPL-2.0, approved by the owner) and the contrast fixes it found, Warm Paper shots in `e2e/visual.mjs`, and the settings tab row centred
+  again once the web fonts are in. Open: the server's own sentences still say "show" (Settings → Details reads
+  "Shows: TVDB" from `internal/metadata`; task titles "…movie and show details" and the schedule warning in
+  `cmd/ply`), a Go change with its tests and `M8-TVDB.md`. The library grid's resize re-anchor lands a row off since
+  `0249fd5` (`e2e/library-ui.mjs`, "a resize keeps the place"); not WP9's.
+
 ## 5. Review and verification
 
 Keep each package in a small reviewed commit on local `main`. Request peer review through plumb and address the findings before moving to the next package. Use mocked fixtures for screenshots. Prove each behaviour fix with a regression test that fails against the mutant, with a positive control for any absence assertion. Review the Home and poster badge captures at Gates 3 and 4, the cast scope at Gate 7, the type scale at Gate 8, and validation at the final gate.

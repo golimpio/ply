@@ -584,7 +584,8 @@ Each first draft was checked against the generic defaults. Here is what changed 
 - `data-input="remote"` is set the first time arrow keys are used with no pointer, and raises `--target-min` and the halo.
 
 **Accessibility.**
-- WCAG 2.2 AA. The contrast of each direction's pairs is checked above; recheck any new pair.
+- WCAG 2.2 AA. The contrast of each direction's pairs is checked above; recheck any new pair. `web/e2e/a11y-ui.mjs`
+  runs axe on the main pages in both themes and checks 200 % zoom; small text on an accent ground uses `--accent-fill`.
 - Use `prefers-reduced-motion` and `prefers-contrast: more` (which uses `--line-strong` and turns off scrims under text).
 - Text zoom to 200 % without loss. Real headings and landmarks. Every icon button has a label. Logos used as titles
   have the title as their `alt`.

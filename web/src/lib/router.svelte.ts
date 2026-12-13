@@ -144,9 +144,9 @@ export function parentOf(route: Route): BackTarget | undefined {
     case 'collections':
       return undefined;
     case 'item':
-      return { hash: href.movies, label: 'Movies' }; // an episode's page passes its show instead
+      return { hash: href.movies, label: 'Films' }; // an episode's page passes its show instead
     case 'show':
-      return { hash: href.shows, label: 'Shows' };
+      return { hash: href.shows, label: 'Series' };
     case 'play':
       return { hash: href.item(route.id), label: 'Details' };
     case 'collection':

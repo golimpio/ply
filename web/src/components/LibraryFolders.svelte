@@ -21,8 +21,8 @@
   });
   const watchOf = (path: string) => scanInfo.data?.watching?.find((w) => w.root === path);
 
-  const KIND_NAME: Record<FolderKind, string> = { movies: 'Movies', shows: 'TV shows' };
-  const KIND_IN_TEXT: Record<FolderKind, string> = { movies: 'movies', shows: 'TV shows' };
+  const KIND_NAME: Record<FolderKind, string> = { movies: 'Films', shows: 'Series' };
+  const KIND_IN_TEXT: Record<FolderKind, string> = { movies: 'films', shows: 'series' };
   const KINDS: FolderKind[] = ['movies', 'shows'];
   const baseName = (p: string) => p.split('/').filter(Boolean).pop() ?? p;
   const when = (unix: number) =>
@@ -182,7 +182,7 @@
 {:else}
   {#if !folders.data.length}
     <div class="settings-panel empty card">
-      <p>No folders yet. Add the folder your movies or your TV shows are in.</p>
+      <p>No folders yet. Add the folder your films or your series are in.</p>
     </div>
   {:else}
     <ul class="folders" aria-label="Library folders">
@@ -282,7 +282,7 @@
   {#if retype}
     <p>
       ply reads the {plural(retype.f.items, 'file')} in <code>{retype.f.path}</code> again, each as
-      {retype.kind === 'shows' ? 'an episode of a show' : 'a movie'}.
+      {retype.kind === 'shows' ? 'an episode of a series' : 'a film'}.
     </p>
     <p class="muted">
       Watch progress is kept. Details are looked up again. A match you fixed by hand that no longer fits is put
@@ -395,7 +395,7 @@
     flex: 1 1 14rem;
     font-size: var(--fs-sm);
   }
-  /* Movies | TV shows: two buttons, the folder's type pressed. */
+  /* Films | Series: two buttons, the folder's type pressed. */
   .seg {
     display: inline-flex;
     padding: var(--space-px-3);
@@ -416,7 +416,7 @@
   }
   .seg button[aria-pressed='true'] {
     color: var(--on-accent);
-    background: var(--accent);
+    background: var(--accent-fill);
     font-weight: var(--fw-semibold-2);
   }
   .seg button:hover:not(:disabled):not([aria-pressed='true']) {

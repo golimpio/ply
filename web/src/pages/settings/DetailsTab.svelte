@@ -76,9 +76,9 @@
 </script>
 
 <section aria-labelledby="meta-h">
-  <h2 id="meta-h">Movie and show details</h2>
+  <h2 id="meta-h">Film and series details</h2>
   <p class="muted lead">
-    ply fills in posters, plots, cast and more from TMDB, and TV shows from TheTVDB once it has a TVDB key (in
+    ply fills in posters, plots, cast and more from TMDB, and series from TheTVDB once it has a TVDB key (in
     <a class="link" href={href.settingsTab('keys')} onclick={openKeys}>API keys</a>). It sends only titles and years, never
     your files. <code>.nfo</code> files and artwork next to your media are used first and need no key.
   </p>
@@ -142,7 +142,7 @@
           No TMDB key and no TVDB key, so only local .nfo files and artwork are used.
         {:else if !m.keySet}
           <!-- With TVDB alone, movies wait for TMDB for ever: only a running pass is "matching" (and polled). -->
-          No TMDB key, so movies wait for one. {status.matching ? 'Looking up shows on TVDB…' : 'Shows are looked up on TVDB.'}
+          No TMDB key, so films wait for one. {status.matching ? 'Looking up series on TVDB…' : 'Series are looked up on TVDB.'}
         {:else if status.matching}
           Matching {plural(m.pending, 'title')}…
         {:else}

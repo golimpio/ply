@@ -67,13 +67,13 @@
   });
 
   const pasted = $derived(parseMatchInput(query));
-  const what = $derived(kind === 'movie' ? 'film' : 'show');
+  const what = $derived(kind === 'movie' ? 'film' : 'series');
   // A themoviedb.org link to the other kind of title (a show's link in a film's dialog), or TVDB's in a film's.
   const wrongKind = $derived(!!pasted?.kind && pasted.kind !== kind);
   const hint = $derived(kind === 'movie' ? 'Title, or a TMDB or IMDb link' : 'Title, or a TVDB, TMDB or IMDb link');
 
   function pastedLabel(p: MatchInput): string {
-    if (p.tvdb) return `TVDB show ${p.tvdb.id || p.tvdb.slug}`;
+    if (p.tvdb) return `TVDB series ${p.tvdb.id || p.tvdb.slug}`;
     if ('imdbId' in p.ref) return `IMDb ${p.ref.imdbId}`;
     return 'tmdbId' in p.ref ? `TMDB ${what} ${p.ref.tmdbId}` : '';
   }
@@ -166,7 +166,7 @@
   }
 </script>
 
-<Dialog bind:open title={kind === 'movie' ? 'Fix the match' : 'Fix the show’s match'} wide>
+<Dialog bind:open title={kind === 'movie' ? 'Fix the match' : 'Fix the series’ match'} wide>
   <form class="search" onsubmit={search}>
     <label class="q">
       <span class="sr-only">{hint}</span>
@@ -190,9 +190,9 @@
   {#if pasted && wrongKind}
     <p class="error" role="alert">
       {#if pasted.tvdb}
-        TVDB has shows only; this needs a {what}.
+        TVDB has series only; this needs a {what}.
       {:else}
-        That is a link to a {pasted.kind === 'series' ? 'show' : 'film'}; this needs a {what}.
+        That is a link to a {pasted.kind === 'series' ? 'series' : 'film'}; this needs a {what}.
       {/if}
     </p>
   {:else if pasted}
@@ -232,14 +232,14 @@
       {:else}
         {#if searched && !busy && !error}
           <li class="none muted">
-            Nothing found. Try the original title, or paste the {what}’s {kind === 'movie' ? 'TMDB' : 'TVDB or TMDB'} link.
+            Nothing found. Try the original title, or paste its {kind === 'movie' ? 'TMDB' : 'TVDB or TMDB'} link.
           </li>
         {/if}
       {/each}
     </ul>
     {#if numeric && searched && !busy}
       <p class="by-id muted">
-        Or is {numeric} the {what}’s TMDB id?
+        Or is {numeric} its TMDB id?
         <button class="link-btn" disabled={busy} onclick={() => apply({ tmdbId: numeric })}>Use TMDB id {numeric}</button>
       </p>
     {/if}

@@ -73,7 +73,7 @@
   <div>
     <h3 id="tmdb-h">TMDB key</h3>
     <p class="muted">
-      Posters, plots, cast and more for movies and shows.
+      Posters, plots, cast and more for films and series.
       {#if s.tmdbKeySet}
         A key is set, from {SOURCES[s.tmdbKeySource] ?? 'the server'}.
       {:else}

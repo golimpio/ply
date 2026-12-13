@@ -260,7 +260,7 @@
 {:else if !entry}
   <div class="page center">
     <h1>No episodes of “{show}”</h1>
-    <p><a href={href.shows}>Back to all shows</a></p>
+    <p><a href={href.shows}>Back to all series</a></p>
   </div>
 {:else}
   <Hero item={entry.cover} img={backdropOf(summary) ?? undefined} label={show} landing>
@@ -291,7 +291,7 @@
       {#if meta}{#key meta.id}<TrailerButton titleId={meta.id} />{/key}{/if}
       <span class="pair">
         <button class="btn" aria-disabled={marking} onclick={() => mark({ show }, !showDone, 'show')}>
-          <Icon name="check" />{showDone ? 'Mark show as unwatched' : 'Mark show as watched'}
+          <Icon name="check" />{showDone ? 'Mark series as unwatched' : 'Mark series as watched'}
         </button>
         <Menu items={menu} />
       </span>
@@ -303,7 +303,7 @@
     {#if needsReview}
       <div class="review-note" role="note">
         <Icon name="alert" />
-        <p>This might not be the right show.</p>
+        <p>This might not be the right series.</p>
         <button class="btn" onclick={() => (fixing = true)}>Check the match</button>
       </div>
     {/if}

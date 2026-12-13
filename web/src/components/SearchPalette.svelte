@@ -190,7 +190,7 @@
       bind:value={query}
       onkeydown={onInputKey}
       type="search"
-      placeholder="Search movies, shows, people and genres"
+      placeholder="Search films, series, people and genres"
       role="combobox"
       aria-expanded={hits.length > 0}
       aria-controls="search-hits"

@@ -43,7 +43,7 @@
   <div>
     <h3 id="opensubtitles-h">OpenSubtitles key</h3>
     <p class="muted">
-      Allows searching and downloading subtitle files directly inside movie and show details.
+      Allows searching and downloading subtitle files directly inside film and series details.
       {#if s.opensubtitlesKeySet}
         A consumer API key is set. What you enter replaces it.
       {:else}

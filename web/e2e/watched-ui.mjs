@@ -732,13 +732,13 @@ const scenarios = {
   // Mutants caught: the show route never used; showDone ignoring the specials rule.
   async 'a whole show is marked from its page, then unmarked'(browser) {
     const { context, page } = await open(browser, { hash: showHash(1) });
-    const showButton = page.locator('.hero-actions button', { hasText: /Mark show/ });
+    const showButton = page.locator('.hero-actions button', { hasText: /Mark series/ });
     await showButton.waitFor();
-    check('the button says what it will do', (await showButton.textContent())?.trim() === 'Mark show as watched');
+    check('the button says what it will do', (await showButton.textContent())?.trim() === 'Mark series as watched');
     await showButton.click();
     await until(() => mock.puts.length > 0);
     check('it puts to the show', putIs(`/api/shows/${SHOW}/watched`, true), JSON.stringify(lastPut()));
-    await until(async () => (await showButton.textContent())?.trim() === 'Mark show as unwatched');
+    await until(async () => (await showButton.textContent())?.trim() === 'Mark series as unwatched');
     const kinds = await Promise.all([0, 1, 2, 3, 4, 5, 6].map(async (n) => (await badgeOf(page.locator(`#season-tab-${n}`)))?.kind));
     check('every season card has the check', kinds.every((k) => k === 'done'), kinds.join());
     check('the hero has the check', (await badgeOf(page.locator('.hero .meta')))?.label === 'Watched');
@@ -746,7 +746,7 @@ const scenarios = {
     await card(page, showHash()).waitFor();
     check('the show’s card in Shows has the check', (await badgeOf(card(page, showHash())))?.kind === 'done');
     await go(page, showHash(1));
-    await page.locator('.hero-actions button', { hasText: 'Mark show as unwatched' }).click();
+    await page.locator('.hero-actions button', { hasText: 'Mark series as unwatched' }).click();
     await until(() => mock.puts.length > 1);
     check('unmarking puts {watched: false}', putIs(`/api/shows/${SHOW}/watched`, false));
     await until(async () => (await badgeOf(page.locator('#season-tab-1'))) === null);

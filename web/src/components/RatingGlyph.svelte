@@ -120,10 +120,10 @@
     fill: var(--rating-kernel);
   }
   .imdb-bg {
-    fill: var(--warn);
+    fill: var(--brand-imdb);
   }
   .imdb-text {
-    fill: var(--on-warn);
+    fill: var(--on-brand-imdb);
   }
   .metacritic-bg {
     fill: var(--surface-video);
@@ -140,7 +140,7 @@
     stroke: var(--rating-bad);
   }
   .metacritic-m {
-    fill: var(--text);
+    fill: var(--on-brand-dark); /* on --surface-video, black in both themes */
   }
   .trakt-bg {
     fill: var(--danger);

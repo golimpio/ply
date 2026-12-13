@@ -53,14 +53,18 @@
   --velvet-700: rgb(242 239 233 / 0.085);
   --paper-100: #f2efe9;
   --paper-500: #a09a90;
-  --paper-600: #666159;
+  --paper-600: #857e74; /* the faintest text that still reads 4.5:1 on the room */
   --tungsten-400: #e26347;
+  --tungsten-600: #c23c1f; /* under small paper text: 4.5:1 */
   --tungsten-950: #141312;
   --coral-300: #ff8a7a;
   --coral-950: #2a0c08;
+  --coral-700: #d11900; /* Warm Paper's danger, as text on paper */
   --mint-300: #7fd19b;
+  --mint-700: #2b7745; /* Warm Paper's ok, as text on paper */
   --mint-950: #0a2412;
   --amber-200: #ffcf70;
+  --amber-800: #805300; /* Warm Paper's warn, as text on paper and on its own tint */
   --amber-400: #fa9e38;
   --amber-600: #eb681c;
   --amber-950: #1d1400;
@@ -81,7 +85,7 @@
   --paper-dialog: rgb(239 236 229 / 0.96);
   --ink-900: #141312;
   --ink-500: #5c5852;
-  --ink-400: #8e8880;
+  --ink-400: #6e6962; /* the faintest text that still reads 4.5:1 on paper */
   --ink-a04: rgb(20 19 18 / 0.04);
   --ink-a06: rgb(20 19 18 / 0.055);
   --ink-a09: rgb(20 19 18 / 0.09);
@@ -91,8 +95,8 @@
   --ink-a45: rgb(20 19 18 / 0.45);
   --ink-a75: rgb(20 19 18 / 0.75);
   --ink-a86: rgb(20 19 18 / 0.86);
-  --terracotta-600: #c84b31;
-  --terracotta-600-a12: rgb(200 75 49 / 0.12);
+  --terracotta-600: #b6442d; /* as text on paper: 4.5:1 */
+  --terracotta-600-a12: rgb(182 68 45 / 0.12);
 
   /* Translucent steps: white light on the room, black shade, the room and its raised surface. */
   --white-a04: rgb(242 239 233 / 0.04);
@@ -306,6 +310,7 @@
   --accent: var(--tungsten-400); /* Lumière cinema vermilion/terracotta */
   --accent-wash: var(--tungsten-400-a08);
   --on-accent: var(--paper-100);
+  --accent-fill: var(--tungsten-600); /* an accent ground under small text (a pill, a pressed segment) */
   --tint: var(--accent); /* set per page from artwork; see lib/ambient */
   --ambient-edge: transparent; /* sampled bottom-edge artwork colour; see lib/ambient */
   --ambient-wash: color-mix(in oklab, var(--ambient-edge) 58%, transparent);
@@ -336,6 +341,10 @@
   --rating-kernel: var(--kernel-100);
   --rating-star: var(--accent);
   --rating-imdb: var(--accent);
+  /* Brand marks keep their own colours in both themes (not --warn, which Warm Paper darkens). */
+  --brand-imdb: var(--amber-200);
+  --on-brand-imdb: var(--amber-950);
+  --on-brand-dark: var(--paper-100); /* a mark on a black disc: Metacritic's m */
 
   /* Scrims and shades: what darkens a picture under text. */
   --scrim: var(--soot-a60); /* behind a dialog */
@@ -598,6 +607,13 @@
   --accent: var(--terracotta-600);
   --accent-wash: var(--terracotta-600-a12);
   --on-accent: var(--paper-bg);
+  --accent-fill: var(--accent); /* already 4.5:1 under paper */
+  --ok: var(--mint-700);
+  --on-ok: var(--paper-bg);
+  --warn: var(--amber-800);
+  --on-warn: var(--paper-bg);
+  --danger: var(--coral-700);
+  --on-danger: var(--paper-bg);
   --scrim-hero-top: var(--paper-sheet);
   --scrim-hero-top-mid: var(--paper-sheet-fade);
   --scrim-hero-bottom: var(--paper-sheet);

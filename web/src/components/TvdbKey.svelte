@@ -99,7 +99,7 @@
     if (k && !fixed) update.tvdbKey = k;
     if (p && !pinFixed) update.tvdbPin = p;
     if (!update.tvdbKey && update.tvdbPin === undefined) return;
-    const done = update.tvdbKey ? 'Key saved. Shows are looked up on TVDB in the background.' : 'PIN saved.';
+    const done = update.tvdbKey ? 'Key saved. Series are looked up on TVDB in the background.' : 'PIN saved.';
     void save(update, done);
   }
 </script>
@@ -108,7 +108,7 @@
   <div>
     <h3 id="tvdb-h">TVDB key</h3>
     <p class="muted">
-      With a key, TV shows come from TheTVDB. Movies, and shows TVDB doesn’t know, still come from TMDB.
+      With a key, series come from TheTVDB. Films, and series TVDB doesn’t know, still come from TMDB.
       {#if s.tvdbKeySet}
         A key is set, from {SOURCES[s.tvdbKeySource ?? ''] ?? 'the server'}.{#if fixed}{' '}Change it there.{/if}
       {:else}

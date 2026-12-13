@@ -72,7 +72,7 @@
   {:else if all.length === 0}
     <p class="muted">No series yet. Episodes named like <code>Show S01E02</code> appear here after a scan.</p>
   {:else if shown.length === 0}
-    <p class="muted">No shows match these filters. <a href={href.showsWith({ sort: view.sort })}>Clear filters</a></p>
+    <p class="muted">No series match these filters. <a href={href.showsWith({ sort: view.sort })}>Clear filters</a></p>
   {:else}
     <JumpRail entries={letters} onjump={(i, focus, moving) => grid?.scrollToIndex(i, focus, moving)} />
     <VirtualGrid bind:this={grid} items={shown} key={(s) => s.show} {posters} railed={letters.length > 0} ratio={posters ? 3 / 2 : 9 / 16}>

@@ -100,7 +100,7 @@
       class="text-field"
       bind:this={pathEl}
       bind:value={typed}
-      placeholder="/Volumes/Media/Movies"
+      placeholder="/Volumes/Media/Films"
       autocomplete="off"
       spellcheck="false"
     />
@@ -153,11 +153,11 @@
       <legend>What's in <code>{chosen}</code>?</legend>
       <label>
         <input type="radio" name="folder-kind" value="movies" bind:group={kind} />
-        <span><strong>Movies</strong><span class="muted">Every file is a film.</span></span>
+        <span><strong>Films</strong><span class="muted">Every file is a film.</span></span>
       </label>
       <label>
         <input type="radio" name="folder-kind" value="shows" bind:group={kind} />
-        <span><strong>TV shows</strong><span class="muted">One folder per show, seasons inside it.</span></span>
+        <span><strong>Series</strong><span class="muted">One folder per series, seasons inside it.</span></span>
       </label>
     </fieldset>
   {/if}

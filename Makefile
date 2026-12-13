@@ -165,8 +165,8 @@ test-web: $(WEB_DEPS) ## Web unit tests (vitest: Node, jsdom and Chrome)
 e2e: e2e-web e2e-player ## All browser checks (needs Google Chrome)
 
 .PHONY: e2e-web
-e2e-web: web ## Browser checks against a mocked API (player, metadata, TVDB, ratings, folders, activity, navigation, settings, library grid, watched, trailers, extras, item files)
-	cd web && node e2e/player-wiring.mjs && node e2e/metadata-ui.mjs && node e2e/folders-ui.mjs && node e2e/activity-ui.mjs && node e2e/player-limits.mjs && node e2e/tvdb-ui.mjs && node e2e/ratings-ui.mjs && node e2e/navigation.mjs && node e2e/settings-ui.mjs && node e2e/library-ui.mjs && node e2e/player-ui.mjs && node e2e/watched-ui.mjs && node e2e/home-ui.mjs && node e2e/trailers-ui.mjs && node e2e/extras-ui.mjs && node e2e/item-file-ui.mjs
+e2e-web: web ## Browser checks against a mocked API (player, metadata, TVDB, ratings, folders, activity, navigation, settings, library grid, watched, trailers, extras, item files, accessibility)
+	cd web && node e2e/player-wiring.mjs && node e2e/metadata-ui.mjs && node e2e/folders-ui.mjs && node e2e/activity-ui.mjs && node e2e/player-limits.mjs && node e2e/tvdb-ui.mjs && node e2e/ratings-ui.mjs && node e2e/navigation.mjs && node e2e/settings-ui.mjs && node e2e/library-ui.mjs && node e2e/player-ui.mjs && node e2e/watched-ui.mjs && node e2e/home-ui.mjs && node e2e/trailers-ui.mjs && node e2e/extras-ui.mjs && node e2e/item-file-ui.mjs && node e2e/a11y-ui.mjs
 
 AIRPLAY_CASE ?= AirPlay
 .PHONY: e2e-airplay

@@ -65,13 +65,20 @@
 
   // In the row, the selected tab sits in the middle (a deep link to the last one, on a phone), with
   // its neighbours either side to show there is more; set directly, not with scrollIntoView, which
-  // would scroll the page too.
-  $effect(() => {
+  // would scroll the page too. Again once the fonts are in: they widen the tabs, and a row centred
+  // on the fallback font's widths would leave a deep-linked last tab short of the end.
+  function centre() {
     const el = list?.querySelector<HTMLElement>(`#${CSS.escape(tabId(selected))}`);
     if (!list || !el || wide.current) return;
     const middle = el.offsetLeft - list.offsetLeft + el.offsetWidth / 2;
     list.scrollLeft = middle - list.clientWidth / 2; // the browser keeps it within the row
     edges();
+  }
+  $effect(() => {
+    centre();
+    let live = true;
+    void document.fonts?.ready.then(() => live && centre());
+    return () => (live = false);
   });
 
   // The row fades out at an edge with more past it.

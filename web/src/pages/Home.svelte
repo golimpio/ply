@@ -282,8 +282,8 @@
   <div class="page center empty">
     <h1>Nothing to watch yet</h1>
     <p class="muted">
-      Start ply with <code>-media /path/to/movies</code>, then rescan. Episodes named like
-      <code>Show S01E02</code> are grouped into shows.
+      Start ply with <code>-media /path/to/films</code>, then rescan. Episodes named like
+      <code>Show S01E02</code> are grouped into series.
     </p>
     <button class="btn primary" onclick={rescan} disabled={scan.running}>
       {scan.running ? 'Scanning…' : 'Rescan the library'}
@@ -294,7 +294,7 @@
     <!-- One deterministic editorial feature, painted from the library entry and enriched as it lands. -->
     <section class="hero">
       {#if feature}
-        <a class="feature-art" href={href.item(feature.id)} onclick={morph}>
+        <a class="feature-art" href={href.item(feature.id)} onclick={morph} aria-label={cardTitle(feature)}>
           <Art item={feature} kind="backdrop" ratio="16 / 9" label={cardTitle(feature)} sizes="100vw" eager />
         </a>
 

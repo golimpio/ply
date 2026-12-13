@@ -746,7 +746,17 @@ Svelte 5 (runes) + Vite + TypeScript, hls.js. No UI framework; small hand-writte
   (`PLY_VISUAL_OUT=<dir>`, `PLY_E2E_DIST=<build>`). Two runs on one build give the same bytes; compare two builds
   with `cmp`. Beside each PNG: `.motion.txt`, every element's computed transition and animation with motion not
   reduced (pixels can't show motion), and `.glass.txt`, its computed `backdrop-filter` (Chrome's blur is not
-  repeatable, so the pictures are taken without it; `PLY_VISUAL_BLUR=1` keeps it, to look at).
+  repeatable, so the pictures are taken without it; `PLY_VISUAL_BLUR=1` keeps it, to look at). `PLY_VISUAL_THEME=light`
+  takes the same shots in Warm Paper (give each theme its own `PLY_VISUAL_OUT`).
+- **Accessibility, checked**: `e2e/a11y-ui.mjs` (in `make e2e-web`) runs axe-core on Home, Films, Series, a film, an
+  episode, a series and Settings, at 390 and 1280 px, in both themes; a serious or critical violation fails it, the
+  rest are listed. At 200 % zoom (640 × 400 CSS px) no page may scroll sideways. Its fixes (2026-12-14, WP9):
+  `--text-faint` lifted to 4.5:1 in both themes; Warm Paper's `--accent` darkened to 4.5:1 as text, and its own `--ok`,
+  `--warn` and `--danger` (the Cinema Dark ones are light colours, unreadable on paper), with paper text on them;
+  brand marks (the IMDb and Metacritic glyphs) use `--brand-*` tokens, the same in both themes; small text on
+  an accent ground (a card's note, a folder's pressed type) uses `--accent-fill`, a darker tungsten in Cinema Dark.
+- **User-facing copy** says Films and Series (never Movies, Shows or TV shows), in Australian English; code, routes and
+  API names keep `movies`/`shows`.
 - **Merge candidates** (kept apart so the token layer changed nothing; merging is a design decision, to be shown
   with before/after shots; the font sizes are merged, see the type scale above): radii 4/5px (`--radius-sm` / `--radius-kbd`,
   the header's kbd) and 6/8px (`--radius-item` menus, palette thumbs / `--radius-row` folder rows, token field);

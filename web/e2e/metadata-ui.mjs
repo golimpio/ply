@@ -249,7 +249,7 @@ const scenarios = {
     await page.goto(`${base}/#/item/1`);
     await openFix(page);
     await dialog(page).locator('input[type="search"]').fill('https://www.themoviedb.org/tv/1396-breaking-bad');
-    check('it says why', (await dialog(page).locator('text=a link to a show').count()) === 1);
+    check('it says why', (await dialog(page).locator('text=a link to a series').count()) === 1);
     check('nothing to click', (await dialog(page).locator('text=Use this film').count()) === 0);
     // Positive control: a film's link is offered.
     await dialog(page).locator('input[type="search"]').fill('https://www.themoviedb.org/movie/530915-1917');

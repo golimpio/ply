@@ -213,20 +213,20 @@ async function twice(button) {
     b.click();
   });
 }
-/** The picker, opened and walked to /Users/me/TV with "TV shows" chosen. */
+/** The picker, opened and walked to /Users/me/TV with "Series" chosen. */
 async function pickTV(page) {
   await page.click('button:has-text("Add a folder")');
   await dialog(page).locator('.dir:has-text("Home")').click();
   await dialog(page).locator('.dir:has-text("TV")').click();
   await dialog(page).locator('ul[aria-label="Folders in /Users/me/TV"]').waitFor();
-  await dialog(page).locator('label:has-text("TV shows")').click();
+  await dialog(page).locator('label:has-text("Series")').click();
 }
 const removeNAS = async (page) => {
   await row(page, '/Volumes/NAS/Movies-3').locator('button:has-text("Remove")').click();
   await dialog(page).waitFor();
 };
 const retypeNAS = async (page) => {
-  await row(page, '/Volumes/NAS/Movies-3').locator('.seg button:has-text("TV shows")').click();
+  await row(page, '/Volumes/NAS/Movies-3').locator('.seg button:has-text("Series")').click();
   await dialog(page).waitFor();
 };
 const BUSY = 'a scan of the library is still running; the folder was not removed, try again in a moment'; // the server's words
@@ -247,8 +247,8 @@ const scenarios = {
     // Positive controls for the above: a folder added here can be removed and retyped.
     check('a folder added here has Remove', (await nas.locator('button:has-text("Remove")').count()) === 1);
     check('Remove names its folder', (await nas.locator('button[aria-label="Remove /Volumes/NAS/Movies-3"]').count()) === 1);
-    check('its type can be changed', await nas.locator('.seg button:has-text("TV shows")').isEnabled());
-    check('Movies is the pressed type', (await nas.locator('.seg button[aria-pressed="true"]').textContent()) === 'Movies');
+    check('its type can be changed', await nas.locator('.seg button:has-text("Series")').isEnabled());
+    check('Films is the pressed type', (await nas.locator('.seg button[aria-pressed="true"]').textContent()) === 'Films');
     check('a guessed type says so', (await nas.textContent()).includes('Guessed from the file names'));
     check('the watcher state is shown', (await nas.textContent()).includes('New files show up within seconds'));
     check('the item count is shown', (await nas.textContent()).includes('263 items'));
@@ -299,14 +299,14 @@ const scenarios = {
     check('Add says what it adds', (await textOf(addBtn)) === 'Add this folder', await textOf(addBtn));
     check('the legend has the full path', (await textOf(dialog(page).locator('fieldset.kind legend'))) === "What's in /Users/me/TV?");
 
-    await dialog(page).locator('label:has-text("TV shows")').click();
+    await dialog(page).locator('label:has-text("Series")').click();
     check('with a type, Add is on', await addBtn.isEnabled());
     await addBtn.click();
     await row(page, '/Users/me/TV').waitFor();
     const post = calls.find((c) => c.method === 'POST');
     check('the folder and type were sent', post?.body?.path === '/Users/me/TV' && post?.body?.kind === 'shows', JSON.stringify(post?.body));
     check('the dialog closed', (await dialog(page).count()) === 0);
-    check('the new folder is listed as TV shows', (await row(page, '/Users/me/TV').locator('.seg button[aria-pressed="true"]').textContent()) === 'TV shows');
+    check('the new folder is listed as Series', (await row(page, '/Users/me/TV').locator('.seg button[aria-pressed="true"]').textContent()) === 'Series');
     check('a new folder has no items yet', (await row(page, '/Users/me/TV').textContent()).includes('No items yet.'));
     check('a note says it is being read', (await noticeText(page)).includes('TV was added'));
 
@@ -433,27 +433,28 @@ const scenarios = {
   async 'changing a type asks first'(browser) {
     const { context, page, calls } = await open(browser);
     const nas = row(page, '/Volumes/NAS/Movies-3');
-    await nas.locator('.seg button:has-text("TV shows")').click();
+    await nas.locator('.seg button:has-text("Series")').click();
     await dialog(page).waitFor();
-    check('it asks', ((await dialog(page).locator('h2').textContent()) ?? '').includes('Read Movies-3 as TV shows?'));
+    check('it asks', ((await dialog(page).locator('h2').textContent()) ?? '').includes('Read Movies-3 as series?'));
+    check('it says each file becomes an episode of a series', (await dialog(page).textContent()).replace(/\s+/g, ' ').includes('each as an episode of a series.'));
     check('…saying the files are read again', (await dialog(page).textContent()).includes('263 files'));
     const words = (await dialog(page).textContent()).replace(/\s+/g, ' '); // the source wraps its lines
     check('…that watch progress is kept', words.includes('Watch progress is kept'));
     check('…and that a fixed match may be put aside', words.includes('put aside'));
     check('nothing sent before the answer', !calls.some((c) => c.method === 'PATCH'));
     await dialog(page).locator('footer button:has-text("Cancel")').click();
-    check('cancelled: still Movies', (await nas.locator('.seg button[aria-pressed="true"]').textContent()) === 'Movies');
+    check('cancelled: still Films', (await nas.locator('.seg button[aria-pressed="true"]').textContent()) === 'Films');
     check('cancelled: nothing sent', !calls.some((c) => c.method === 'PATCH'));
 
-    await nas.locator('.seg button:has-text("TV shows")').click();
-    await dialog(page).locator('footer button:has-text("Read as TV shows")').click();
+    await nas.locator('.seg button:has-text("Series")').click();
+    await dialog(page).locator('footer button:has-text("Read as series")').click();
     await page.waitForFunction(() => !document.querySelector('dialog[open]'));
     const patch = calls.find((c) => c.method === 'PATCH');
     check('confirmed: the new type is sent', patch?.path === '/api/folders/2' && patch?.body?.kind === 'shows', JSON.stringify(patch));
-    await nas.locator('.seg button[aria-pressed="true"]:has-text("TV shows")').waitFor();
+    await nas.locator('.seg button[aria-pressed="true"]:has-text("Series")').waitFor();
     check('the guess note is gone', !(await nas.textContent()).includes('Guessed from the file names'));
     check('pressing the current type asks nothing', await (async () => {
-      await nas.locator('.seg button:has-text("TV shows")').click();
+      await nas.locator('.seg button:has-text("Series")').click();
       await sleep(200);
       return (await dialog(page).count()) === 0;
     })());
@@ -579,7 +580,7 @@ const scenarios = {
     {
       const { context, page, calls } = await open(browser, { patch: () => ({ delay: 1200, status: 500, error: 'the disk is on fire' }) });
       await retypeNAS(page);
-      await dialog(page).locator('footer button:has-text("Read as TV shows")').click();
+      await dialog(page).locator('footer button:has-text("Read as series")').click();
       await until(() => count(calls, 'PATCH') === 1);
       await dialog(page).locator('footer button:has-text("Cancel")').click();
       check('retype: nothing in the notice yet', (await noticeText(page)) === '');
@@ -617,11 +618,11 @@ const scenarios = {
       await sleep(300);
       const was = gets.folders;
       await retypeNAS(page);
-      await dialog(page).locator('footer button:has-text("Read as TV shows")').click();
+      await dialog(page).locator('footer button:has-text("Read as series")').click();
       await alerts(page).waitFor();
       check('retype 500: the reason is shown', (await textOf(alerts(page))) === 'try later');
       check('retype 500: the list is not fetched again', (await settled(gets, was)) === 0, `${gets.folders - was}`);
-      await dialog(page).locator('footer button:has-text("Read as TV shows")').click();
+      await dialog(page).locator('footer button:has-text("Read as series")').click();
       await page.waitForFunction(() => !document.querySelector('dialog[open]'));
       check('retype ok: the list is fetched again', (await settled(gets, was)) === 1, `${gets.folders - was}`); // control
       check('retype ok: two PATCHes in all', count(calls, 'PATCH') === 2);
@@ -633,9 +634,9 @@ const scenarios = {
       await sleep(300);
       const was = gets.folders;
       const nas = row(page, '/Volumes/NAS/Movies-3');
-      check('retype 409: the type can be changed before', await nas.locator('.seg button:has-text("TV shows")').isEnabled()); // control
+      check('retype 409: the type can be changed before', await nas.locator('.seg button:has-text("Series")').isEnabled()); // control
       await retypeNAS(page);
-      await dialog(page).locator('footer button:has-text("Read as TV shows")').click();
+      await dialog(page).locator('footer button:has-text("Read as series")').click();
       await alerts(page).waitFor();
       check('retype 409: the reason is shown', (await textOf(alerts(page))).includes('is set at startup'));
       check('retype 409: the list is fetched again, once', (await settled(gets, was)) === 1, `${gets.folders - was}`);
@@ -675,8 +676,8 @@ const scenarios = {
   async 'the notice goes away by itself after 8 s'(browser) {
     const { context, page } = await open(browser);
     await retypeNAS(page);
-    await dialog(page).locator('footer button:has-text("Read as TV shows")').click();
-    check('a notice appears', await until(async () => (await noticeText(page)).includes('Movies-3 is read as TV shows now.')), await noticeText(page));
+    await dialog(page).locator('footer button:has-text("Read as series")').click();
+    check('a notice appears', await until(async () => (await noticeText(page)).includes('Movies-3 is read as series now.')), await noticeText(page));
     const t0 = Date.now();
     await sleep(6500);
     check('…and is still there after 6.5 s', (await noticeText(page)) !== '', await noticeText(page));
@@ -703,7 +704,7 @@ const scenarios = {
       {
         const { context, page, calls } = await open(browser, { patch: () => ({ delay: 800 }) });
         await retypeNAS(page);
-        await press(dialog(page).locator('footer button:has-text("Read as TV shows")'));
+        await press(dialog(page).locator('footer button:has-text("Read as series")'));
         await sleep(1300);
         check(`retype, ${how}: one PATCH`, count(calls, 'PATCH') === 1, `${count(calls, 'PATCH')}`);
         check(`retype, ${how}: and the dialog closed`, (await dialog(page).count()) === 0);
