@@ -47,11 +47,14 @@ picture. The tool skips the slots that have one.
   lookups on, so matched titles get text; a TVDB key too for the shows whose only id is TVDB's. The tool
   tests the keys before it does anything (`migrate.CheckKeys`); without them it migrates only with
   `-no-match` (watch state, and the art of titles ply has matched).
-- One of:
-  - **API mode:** a running Plex Media Server + an `X-Plex-Token` (see §4). Preferred: version-stable,
-    returns the *selected* art and external ids directly.
-  - **DB mode:** a **copy** of Plex's SQLite DB + the `Metadata` bundle tree (offline; no server). Faster
-    for huge libraries; more version-sensitive. **Never open the live DB read-write; copy it first.**
+- One of (these only describe how the tool reads **Plex**; ply's web UI and apps use ply's API either way):
+  - **DB mode** (`-plex-data`, the default): a **copy** of Plex's SQLite DB + the `Metadata` bundle tree,
+    read from Plex's data folder (offline; Plex need not be running). The tool usually runs on the same
+    machine as Plex. Faster for huge libraries; more version-sensitive. **Never open the live DB
+    read-write; copy it first.**
+  - **API mode** (`-plex-url`/`-plex-token`): a running Plex Media Server + an `X-Plex-Token` (see §4),
+    for when Plex runs on another machine. Version-stable; returns the *selected* art and external ids
+    directly.
 - Artwork needs the title **matched** (its slot is the title's): a key for the provider, and the local
   mode (it writes ply's data folder). A title ply cannot match yet keeps the provider's art; a run once it
   is matched imports Plex's.
@@ -345,10 +348,8 @@ show's poster and backdrop, season poster and episode still with a Plex selectio
 - Write via store for full fidelity, or `PUT …/progress` + `PUT …/watched` via API (play_count=1).
 - Respect the CHECK: an unwatched item has `watched_at=0, play_count=0` (or no row).
 
-**Phase 4 — collections (optional).** Read Plex collections (API `/library/collections`), create ply
-collections by name/TMDB id and link titles (`title_collections`). Prefer TMDB's own collection when the
-film has one; only import a Plex collection that TMDB lacks (custom/franchise). Custom collection poster
-→ sidecar or pinned ref.
+**Phase 4 — collections (not planned).** ply relies on TMDB's collections only (they come with the
+match); custom Plex collections are not imported (§13).
 
 **Phase 5 — verify & report.** Counts per phase (matched, art written, skipped, watch rows, unmatched),
 a positive control (a known item shows the migrated poster and resume point), and a review list of
@@ -359,9 +360,8 @@ unmatched/missing-art items. `GET /api/metadata/review` for the unmatched.
 ## 8. What does not map (decide with the user)
 
 - **User ratings.** Plex `metadata_item_settings.rating` is the person's own score; ply's `title_ratings`
-  holds *external* sources only (M10). Options: (a) drop user ratings; (b) add a ply user-rating feature
-  first; (c) stash them in a sidecar NFO `<userrating>` for later. **Open question.** Do not fake an
-  external source with the user's score.
+  holds *external* sources only (M10). **Decided: dropped** (§13). The tool reads Plex's rating but does
+  not import it. Do not fake an external source with the user's score.
 - **Critic ratings.** Plex `rating`/`audience_rating` come from its agent (often IMDb/RT). Rather than
   guess the source/scale, let ply fetch fresh ratings (M10 IMDb dataset / MDBList). Optionally map only
   when the source is unambiguous.
@@ -463,14 +463,22 @@ flag; full `play_count`/`last_viewed_at` fidelity is future work.
 
 ---
 
-## 13. Open questions for the user (resolve before/while implementing)
+## 13. Decisions (2026-12-13)
 
-1. User ratings: drop, add a ply feature, or stash in NFO? (§8)
-2. API mode vs DB mode as the default? (API is simpler/robust; DB is offline/faster.)
-3. Collections: import custom Plex collections, or rely on TMDB collections only?
-4. ~~Overwrite policy for sidecars~~ — resolved: the tool writes none (art goes to ply's data folder).
-5. Which Plex account(s) to migrate watch state for (multi-user servers)?
-6. Scope of the first cut: movies+shows+art+watch state (recommended), collections/playlists later?
+1. **User ratings: dropped.** ply has no user-rating store, and ply is a local app: a ply-native score adds
+   little. The tool reads Plex's rating but does not import it. A future option is integrating third-party
+   rating services the person already uses (§8).
+2. **Plex source: DB mode is the default** (`-plex-data`), documented first; API mode
+   (`-plex-url`/`-plex-token`) is for when Plex runs on another machine (§2). This is only how the tool
+   reads Plex; ply's clients use ply's API either way.
+3. **Collections: TMDB's only.** Custom Plex collections are not imported (§7, Phase 4).
+4. **Accounts: the owner's watch state only** (`-account`, default 1, in DB mode; the token's account in
+   API mode). ply has no users today. A future profiles feature (Netflix-style: family and friends on the
+   local server each curating their own subset) would revisit this.
+5. **Scope:** the first cut (films, shows, matches, artwork, resume points, watched flags) is done. Next:
+   full `play_count` and `last_viewed_at` fidelity through `internal/store` in local mode (§6, Fidelity
+   note). Playlists wait until ply has playlists.
+6. ~~Overwrite policy for sidecars~~ — resolved: the tool writes none (art goes to ply's data folder).
 
 ---
 
