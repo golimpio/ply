@@ -218,6 +218,15 @@ nonisolated final class SpatialCanvasTests: XCTestCase {
         XCTAssertEqual(midway.y, (stops[0].y + stops[1].y) / 2, accuracy: 0.0001)
         let closing = LivingMeshBackdrop.driftPoint(at: 2.5)
         XCTAssertEqual(closing.x, (stops[2].x + stops[0].x) / 2, accuracy: 0.0001, "The last leg heads back to the first stop")
+
+        // The animator's own keyframes: a stop each step, the last step ending on the first stop again.
+        let step = LivingMeshBackdrop.driftStep
+        let timeline = KeyframeTimeline(initialValue: 0.0) { LivingMeshBackdrop.driftKeyframes }
+        XCTAssertEqual(timeline.duration, step * Double(stops.count), accuracy: 0.001, "One step per stop, back to the first")
+        for stop in 1...stops.count {
+            XCTAssertEqual(timeline.value(time: step * Double(stop)), Double(stop), accuracy: 0.0001,
+                           "Step \(stop) ends on stop \(stop % stops.count)")
+        }
     }
 
     /// The brightest channel of a red backdrop at its right edge, mid-height, 0.4 s after it gets a full window.

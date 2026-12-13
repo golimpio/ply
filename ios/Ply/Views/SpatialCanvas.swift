@@ -164,6 +164,15 @@ struct LivingMeshBackdrop: View {
         return from + (to - from) * fraction
     }
 
+    /// The drift's progress: one stop each `driftStep`, ending on `driftPoints.count`, the first stop again, so the
+    /// repeating loop has no jump.
+    @KeyframesBuilder<Double>
+    static var driftKeyframes: some Keyframes<Double> {
+        for stop in 1...driftPoints.count {
+            LinearKeyframe(Double(stop), duration: driftStep, timingCurve: .easeInOut)
+        }
+    }
+
     var body: some View {
         ZStack {
             Color(red: 0.02, green: 0.02, blue: 0.03)
@@ -175,9 +184,7 @@ struct LivingMeshBackdrop: View {
                     KeyframeAnimator(initialValue: 0.0, repeating: true) { progress in
                         meshView(interior: Self.driftPoint(at: progress))
                     } keyframes: { _ in
-                        for stop in 1...Self.driftPoints.count {
-                            LinearKeyframe(Double(stop), duration: Self.driftStep, timingCurve: .easeInOut)
-                        }
+                        Self.driftKeyframes
                     }
                 }
             } else {
