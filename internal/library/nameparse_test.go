@@ -233,9 +233,9 @@ func TestParseNameInShows(t *testing.T) {
 		// No episode number: episode 0, for review. The season still comes from the folder.
 		{"/tv/Breaking Bad/Season 2/Pilot.mkv", review("Breaking Bad", "Pilot", 2)},
 		{"/tv/Show/Extras and More/Unnumbered.mkv", review("Show", "Unnumbered", 1)}, // only the folders by that name
-		{"/tv/Show/The Matrix (1999).mkv", review("Show", "The Matrix (1999)", 1)}, // a movie in a shows folder
-		{"/tv/Show/2012 (2009).mkv", review("Show", "2012 (2009)", 1)},             // a year is not an episode
-		{"/tv/Show/1080p.mkv", review("Show", "", 1)},                              // nor a resolution
+		{"/tv/Show/The Matrix (1999).mkv", review("Show", "The Matrix (1999)", 1)},   // a movie in a shows folder
+		{"/tv/Show/2012 (2009).mkv", review("Show", "2012 (2009)", 1)},               // a year is not an episode
+		{"/tv/Show/1080p.mkv", review("Show", "", 1)},                                // nor a resolution
 		{"/tv/Show/3rd Rock.mkv", review("Show", "3rd Rock", 1)},
 
 		// S00E00 is a number.
