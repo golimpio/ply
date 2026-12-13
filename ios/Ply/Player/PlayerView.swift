@@ -379,9 +379,10 @@ struct PlayerRemoteView: View {
 
     private var playback: PlaybackController { transport.playback }
 
-    /// A film's name, or a series' name and the episode's code: the remote's title, and the mini-player's.
+    /// A film's name (an extra's own name), or a series' name and the episode's code: the remote's title,
+    /// and the mini-player's.
     static func headline(_ item: Item) -> String {
-        item.isEpisode ? Format.facts(item.show, item.episodeCode) : item.title
+        item.isEpisode ? Format.facts(item.show, item.episodeCode) : item.playerTitle
     }
 
     /// "Playing on Living Room", or "Playing on TV" while AirPlay has not named it.

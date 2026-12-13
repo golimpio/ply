@@ -59,6 +59,45 @@ nonisolated final class PlayerControlsTests: XCTestCase {
         return (collected, window)
     }
 
+    /// The player and Now Playing name an extra by its own name, never its owner's (docs/M14-EXTRAS.md,
+    /// "Clients"/"Player"); a film, a trailer and an episode keep their rule.
+    @MainActor
+    func testAnExtraIsTitledByItsNameInThePlayerAndNowPlaying() throws {
+        func item(_ json: String) throws -> Item {
+            try JSONDecoder().decode(Item.self, from: Data(json.utf8))
+        }
+
+        let extra = try item(#"""
+        {"id":51,"kind":"extra","title":"Sherlock","durationSec":3540,
+         "extraName":"Unlocking Sherlock","extraType":"behindthescenes"}
+        """#)
+        XCTAssertEqual(PlaybackController.nowPlayingTitle(extra), "Unlocking Sherlock")
+        XCTAssertEqual(PlaybackController.nowPlayingArtist(extra), "Behind the scenes")
+        XCTAssertEqual(PlayerTransport.title(of: extra), "Unlocking Sherlock")
+        XCTAssertEqual(PlayerRemoteView.headline(extra), "Unlocking Sherlock")
+
+        // Positive controls: the three other kinds keep their rule.
+        let film = try item(#"{"id":52,"kind":"movie","title":"Heat","year":1995,"durationSec":6000}"#)
+        XCTAssertEqual(PlaybackController.nowPlayingTitle(film), "Heat")
+        XCTAssertEqual(PlaybackController.nowPlayingArtist(film), "1995")
+        XCTAssertEqual(PlayerTransport.title(of: film), "Heat")
+        XCTAssertEqual(PlayerRemoteView.headline(film), "Heat")
+
+        let trailer = try item(#"{"id":53,"kind":"trailer","title":"Heat","durationSec":120}"#)
+        XCTAssertEqual(PlaybackController.nowPlayingTitle(trailer), "Heat")
+        XCTAssertEqual(PlaybackController.nowPlayingArtist(trailer), "Trailer")
+        XCTAssertEqual(PlayerTransport.title(of: trailer), "Heat")
+
+        let episode = try item(#"""
+        {"id":54,"kind":"episode","title":"S01E02","show":"The Matrix","season":1,"episode":2,
+         "episodeTitle":"Pilot","durationSec":3000}
+        """#)
+        XCTAssertEqual(PlaybackController.nowPlayingTitle(episode), "Pilot")
+        XCTAssertEqual(PlaybackController.nowPlayingArtist(episode), "The Matrix")
+        XCTAssertEqual(PlayerTransport.title(of: episode), "S1 · E2 · Pilot")
+        XCTAssertEqual(PlayerRemoteView.headline(episode), "The Matrix · S1 · E2")
+    }
+
     @MainActor
     func testControlsShareOneSizeAndLineUpOnTheirRows() throws {
         let playback = playback("test-device-player-grid")

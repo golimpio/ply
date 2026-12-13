@@ -263,6 +263,16 @@ struct APIClientTests {
         #expect(trailers.download == nil)
     }
 
+    @Test func extrasFetchesTitleExtras() async throws {
+        StubURL.reset { req in
+            #expect(req.url?.path == "/api/titles/42/extras")
+            return .json(#"{"extras":[{"itemId":7,"name":"Unlocking Sherlock","type":"featurette","season":3,"durationSec":3540.2}]}"#)
+        }
+        let extras = try await makeClient().extras(titleId: 42)
+        #expect(extras.extras.map(\.itemId) == [7])
+        #expect(extras.groups.map(\.label) == ["Featurettes"])
+    }
+
     @Test func upcomingFetchesUpcomingShows() async throws {
         StubURL.reset { req in
             #expect(req.url?.path == "/api/upcoming")

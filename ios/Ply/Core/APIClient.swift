@@ -292,6 +292,11 @@ final class APIClient {
         try await get("/api/titles/\(titleId)/trailers")
     }
 
+    /// A title's extras on disk, grouped by type (docs/M14-EXTRAS.md).
+    func extras(titleId: Int64) async throws -> TitleExtras {
+        try await get("/api/titles/\(titleId)/extras")
+    }
+
     /// Shows with upcoming episodes airing today or later (GET /api/upcoming).
     func upcoming() async throws -> [UpcomingShow] {
         try await list("/api/upcoming")

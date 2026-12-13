@@ -377,3 +377,69 @@ private func decode<T: Decodable>(_ json: String) throws -> T {
         #expect(it.isTrailer && !it.isEpisode)
     }
 }
+
+@Suite struct ModelsTests {
+    @Test func titleExtrasDecodeAndGroup() throws {
+        let title: TitleExtras = try decode(#"""
+        {"extras":[
+          {"itemId":903,"name":"Making Sherlock","type":"featurette","durationSec":600},
+          {"itemId":901,"name":"Unlocking Sherlock","type":"featurette","season":3,"durationSec":3540.2},
+          {"itemId":902,"name":"Making of","type":"behindthescenes","durationSec":600}]}
+        """#)
+        #expect(title.extras.count == 3)
+        #expect(title.extras[0].id == 903)
+        #expect(title.extras[1].durationSec == 3540.2)
+        #expect(title.groups.map(\.type) == ["featurette", "behindthescenes"])
+        #expect(title.groups.map(\.label) == ["Featurettes", "Behind the scenes"])
+        // One group per type, its files in the server's order (the series' own before Season 3).
+        #expect(title.groups[0].items.map(\.itemId) == [903, 901])
+        #expect(title.groups[0].items.map(\.name) == ["Making Sherlock", "Unlocking Sherlock"])
+        #expect(title.groups[0].items[1].season == 3)
+        #expect(title.groups[1].items[0].season == nil, "the series' own extra has no season")
+        #expect(title.groups[0].id == "featurette")
+
+        // One group per type even when the list interleaves them (as the web's grouping test).
+        let interleaved: TitleExtras = try decode(#"""
+        {"extras":[
+          {"itemId":1,"name":"A","type":"featurette","durationSec":60},
+          {"itemId":2,"name":"C","type":"other","durationSec":60},
+          {"itemId":3,"name":"B","type":"featurette","durationSec":60}]}
+        """#)
+        #expect(interleaved.groups.map(\.type) == ["featurette", "other"])
+        #expect(interleaved.groups[0].items.map(\.itemId) == [1, 3])
+
+        #expect(ExtraLabels.season(3) == "Season 3")
+        #expect(ExtraLabels.season(0) == "Specials")
+        #expect(ExtraLabels.season(nil) == nil)
+        #expect(ExtraLabels.one("featurette") == "Featurette")
+        #expect(ExtraLabels.one("behindthescenes") == "Behind the scenes")
+        #expect(ExtraLabels.group("deleted") == "Deleted scenes")
+        #expect(ExtraLabels.one("deleted") == "Deleted scene")
+        // A type this client does not know falls back to the catch-all.
+        #expect(ExtraLabels.group("weird") == "Other extras")
+        #expect(ExtraLabels.one("weird") == "Extra")
+
+        let empty: TitleExtras = try decode(#"{"extras":[]}"#)
+        #expect(empty.groups.isEmpty)
+    }
+
+    @Test func anExtraItemIsAnExtra() throws {
+        let extra: Item = try decode(#"""
+        {"id":51,"kind":"extra","title":"Sherlock","durationSec":0,"extraName":"Unlocking Sherlock","extraType":"other"}
+        """#)
+        #expect(extra.isExtra)
+        #expect(extra.isTrailer == false)
+        #expect(extra.isEpisode == false)
+        #expect(extra.extraName == "Unlocking Sherlock")
+        #expect(extra.extraType == "other")
+
+        // Positive control: a film is not an extra, and has no extra fields.
+        let film: Item = try decode(#"{"id":52,"kind":"movie","title":"Heat","durationSec":0}"#)
+        #expect(film.isExtra == false)
+        #expect(film.extraName == nil)
+        #expect(film.extraType == nil)
+        // And a trailer is not an extra either.
+        let trailer: Item = try decode(#"{"id":53,"kind":"trailer","title":"Heat","durationSec":0}"#)
+        #expect(trailer.isExtra == false)
+    }
+}
