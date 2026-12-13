@@ -86,15 +86,20 @@ func forgetReread(ctx context.Context, st *store.Store, log *slog.Logger) func(r
 	}
 }
 
-// trailersRereadKey says the folders were read again for M13 (docs/M13-TRAILERS.md, "Data"):
-// an earlier version took a trailer for a film (or an episode), and only a new reading of the
-// names makes it a trailer.
-const trailersRereadKey = "m13.trailers"
+// The keys of the passes that read every typed folder again once, for a milestone that
+// changes how a name is read: each says that the folders were read again for it, so a
+// database that made the pass is not noted again. M13: an earlier version took a trailer
+// for a film (or an episode) (docs/M13-TRAILERS.md, "Data"). M14: an episode-0 extra, or
+// a scene-style extra taken for a version of its film (docs/M14-EXTRAS.md, "Data").
+const (
+	trailersRereadKey = "m13.trailers"
+	extrasRereadKey   = "m14.extras"
+)
 
-// markTrailerRereads notes, once, every typed folder as to be read again (rereadPending does
-// it). Call it before rereadPending.
-func markTrailerRereads(ctx context.Context, st *store.Store, roots []library.Root) error {
-	if _, done, err := st.GetSetting(ctx, trailersRereadKey); err != nil || done {
+// markRereadsOnce notes, once, under key, every typed folder as to be read again
+// (rereadPending does it). Call it before rereadPending.
+func markRereadsOnce(ctx context.Context, st *store.Store, roots []library.Root, key string) error {
+	if _, done, err := st.GetSetting(ctx, key); err != nil || done {
 		return err
 	}
 	var typed []string
@@ -106,5 +111,18 @@ func markTrailerRereads(ctx context.Context, st *store.Store, roots []library.Ro
 	if err := markRereads(ctx, st, typed); err != nil {
 		return err
 	}
-	return st.SetSetting(ctx, trailersRereadKey, "1")
+	return st.SetSetting(ctx, key, "1")
+}
+
+// markStartupRereads asks, once per milestone, for the typed folders to be read again:
+// the start's half of the reread, after the scanner has its roots and before
+// rereadPending reads them. A failure to note a pass is logged and does not stop the
+// others: the next start retries it.
+func markStartupRereads(ctx context.Context, st *store.Store, roots []library.Root, log *slog.Logger) {
+	if err := markRereadsOnce(ctx, st, roots, trailersRereadKey); err != nil { // once: trailers taken for films
+		log.Warn("noting the folders to read again for trailers", "err", err)
+	}
+	if err := markRereadsOnce(ctx, st, roots, extrasRereadKey); err != nil { // once: extras taken for episodes or versions
+		log.Warn("noting the folders to read again for extras", "err", err)
+	}
 }

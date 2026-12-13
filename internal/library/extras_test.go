@@ -3,6 +3,7 @@ package library
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -155,6 +156,73 @@ func TestRereadKeepsExtrasFields(t *testing.T) {
 	}
 	if owner, typ, name := extraRow(e, path); owner != dir || typ != store.ExtraFeaturette || name != "Making of" {
 		t.Errorf("after the re-read: extra = %q, %q of %q; want featurette, Making of of %q", typ, name, owner, dir)
+	}
+}
+
+// Rows an earlier version indexed under the old rules become extras once the typed
+// folders are read again (docs/M14-EXTRAS.md, "Data"): an episode-0 extra, and a
+// scene-style extra that was taken for a second version of its film.
+func TestRereadMakesExtrasOfOldRows(t *testing.T) {
+	e := newEnv(t)
+	moviesRoot := filepath.Join(t.TempDir(), "Movies")
+	tvRoot := filepath.Join(t.TempDir(), "TV")
+	filmPath := filepath.Join(moviesRoot, "Heat.1995.mkv")
+	versionPath := filepath.Join(moviesRoot, "Heat.1995.Featurette.Making.Heat.mkv")
+	showDir := filepath.Join(tvRoot, "Sherlock")
+	episodePath := filepath.Join(showDir, "Season 3", "Sherlock.S03.Extra.Unlocking.Sherlock.mkv")
+	write(t, filmPath, "f")
+	write(t, versionPath, "x")
+	write(t, episodePath, "x")
+	e.setRoots(movies(moviesRoot), shows(tvRoot))
+
+	// The film a match, and the featurette stored as its second version.
+	film := e.item(filmPath).Item
+	e.matchMovie(film.ID, 949, store.MatchMatched)
+	e.execRaw(`UPDATE items SET kind = 'movie', title = 'Heat', year = 1995, show = '', owner_dir = '',
+		title_id = (SELECT title_id FROM items WHERE path = ?), match_state = 'matched',
+		extra_type = '', extra_name = '' WHERE path = ?`, filmPath, versionPath)
+	// The scene-style extra stored as an episode with no number, as the old reader took it.
+	e.execRaw(`UPDATE items SET kind = 'episode', show = 'Sherlock', season = 3, episode = 0,
+		needs_review = 1, owner_dir = '', title_id = NULL, match_state = 'disabled',
+		extra_type = '', extra_name = '' WHERE path = ?`, episodePath)
+
+	ctx := context.Background()
+	heatID := e.item(filmPath).Item.TitleID
+	if files, err := e.st.TitleFiles(ctx, heatID); err != nil || len(files) != 2 {
+		t.Fatalf("control: Heat has %d files, %v; want the film and the featurette", len(files), err)
+	}
+	list, err := e.st.ReviewList(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(list, func(r store.ReviewEntry) bool { return r.Show == "Sherlock" }) {
+		t.Fatalf("control: Sherlock is to be reviewed: %+v", list)
+	}
+
+	e.s.Reread([]string{moviesRoot, tvRoot}, nil)
+	e.s.Wait()
+
+	if kind, owner := kindOf(e, versionPath); kind != store.KindExtra || owner != moviesRoot {
+		t.Errorf("the featurette = %s, %q; want an extra of %s", kind, owner, moviesRoot)
+	}
+	if owner, typ, name := extraRow(e, versionPath); owner != moviesRoot || typ != store.ExtraFeaturette || name != "Making Heat" {
+		t.Errorf("the featurette = %q, %q of %q; want featurette, Making Heat", typ, name, owner)
+	}
+	if kind, owner := kindOf(e, episodePath); kind != store.KindExtra || owner != showDir {
+		t.Errorf("the episode-0 extra = %s, %q; want an extra of %s", kind, owner, showDir)
+	}
+	if owner, typ, name := extraRow(e, episodePath); owner != showDir || typ != store.ExtraOther || name != "Unlocking Sherlock" {
+		t.Errorf("the episode-0 extra = %q, %q of %q; want extra, Unlocking Sherlock", typ, name, owner)
+	}
+	if files, err := e.st.TitleFiles(ctx, heatID); err != nil || len(files) != 1 || files[0].Path != filmPath {
+		t.Errorf("Heat's files = %+v, %v; want only the film", files, err)
+	}
+	list, err = e.st.ReviewList(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.ContainsFunc(list, func(r store.ReviewEntry) bool { return r.Show == "Sherlock" }) {
+		t.Errorf("Sherlock is still to be reviewed: %+v", list)
 	}
 }
 
