@@ -200,12 +200,13 @@ async function open(browser, opts = {}) {
       const id = `s${n}`;
       const mode = opts.sessions?.(n, body)?.mode ?? 'ok';
       // The echoed startSec is deliberately useless (0): the client must go by what it asked for.
+      const serveHls = !!(opts.hls || opts.hlsPlaylist || opts.nativeHls);
       const pb = opts.airplay && !opts.nativeHls
         ? { method: 'remux', videoAction: 'copy', audioAction: 'copy', audioIndex: body.audioIndex ?? 1, reasons: [], url: `/api/sessions/${id}/media.mp4`, sessionId: id, startSec: 0 }
-        : opts.hls || opts.nativeHls
+        : serveHls
         ? { method: 'remux', videoAction: 'copy', audioAction: 'transcode', audioIndex: body.audioIndex ?? 1, reasons: [], url: `/api/sessions/${id}/${opts.nativeHls && body.subtitleKey ? 'master' : 'index'}.m3u8`, sessionId: id, startSec: 0 }
         : { method: 'direct', videoAction: 'copy', audioAction: 'copy', audioIndex: body.audioIndex ?? 1, reasons: [], url: `/api/items/${ITEM}/file`, startSec: 0 };
-      if (opts.hls || opts.airplay) sessions.set(id, { mode, deleted: false });
+      if (opts.hls || opts.hlsPlaylist || opts.airplay) sessions.set(id, { mode, deleted: false });
       return json(route, pb);
     }
     const sid = /^\/api\/sessions\/([^/]+)(?:\/(.+))?$/.exec(p);
@@ -767,6 +768,16 @@ try {
     check('S5 one playback and two restarts, no more', s.posts().length === 3, JSON.stringify(s.posts()));
     check('S5 every restart at the same place', s.posts().every((p) => p.startSec === 10), JSON.stringify(s.posts()));
     check('S5 every dead session is ended', ['s1', 's2', 's3'].every((id) => s.deletes().some((d) => d.id === id)), JSON.stringify(s.deletes()));
+  });
+
+  // Desktop Chromium exposes BuiltInHlsPlayer via canPlayType('application/vnd.apple.mpegurl'),
+  // which must not bypass hls.js outside AirPlay-capable Safari.
+  // Mutant: routing HLS by canPlayType('application/vnd.apple.mpegurl') instead of nativeAirPlay.
+  await scenario('HLS uses hls.js without overriding canPlayType', { hlsPlaylist: true }, async (s) => {
+    await s.go('#/play/1?t=10');
+    const v = await s.playingAt('hls.js to resume at 10 s', 10, 20);
+    check('desktop HLS uses hls.js MediaSource blob, not native BuiltInHlsPlayer', v.src.startsWith('blob:'), v.src);
+    check('desktop HLS plays with real video dimensions', (await s.page.evaluate(() => document.querySelector('video').videoWidth)) > 0);
   });
 } finally {
   await browser.close();

@@ -62,6 +62,10 @@ mkdirSync(hlsDir);
 execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', clipFile, '-c', 'copy', '-f', 'hls', '-hls_time', '2', '-hls_playlist_type', 'vod',
   '-hls_segment_filename', join(hlsDir, 'seg%03d.ts'), join(hlsDir, 'index.m3u8')]);
 const longBytes = readFileSync(longFile);
+const audioOnlyFile = join(work, 'audio-only.mp4');
+execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=160x90:r=10:d=5',
+  '-f', 'lavfi', '-i', 'sine=f=440:d=5', '-c:v', 'mpeg4', '-c:a', 'aac', '-movflags', '+faststart', audioOnlyFile]);
+const audioOnlyBytes = readFileSync(audioOnlyFile);
 /** A 1 px transparent PNG: an item's backdrop (the test reads its address, not its pixels). */
 const PIXEL = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
@@ -123,7 +127,7 @@ async function open(browser, opts = {}) {
   const held = new Promise((r) => (releaseHold = r));
 
   await context.exposeFunction('__rec', (e) => log.push(e));
-  await context.addInitScript(({ hls }) => {
+  await context.addInitScript(({ hls, dropCanplay }) => {
     const rec = (method, url, body, keepalive) => window.__rec({ method, url: new URL(url, location.href).pathname, body, keepalive: !!keepalive });
     const realFetch = window.fetch.bind(window);
     window.fetch = (input, init = {}) => {
@@ -131,6 +135,13 @@ async function open(browser, opts = {}) {
       if (method !== 'GET') rec(method, typeof input === 'string' ? input : input.url, init.body ? JSON.parse(init.body) : null, init.keepalive);
       return realFetch(input, init);
     };
+    if (dropCanplay) {
+      const origAdd = EventTarget.prototype.addEventListener;
+      EventTarget.prototype.addEventListener = function (type, fn, options) {
+        if (type === 'canplay' && this instanceof HTMLMediaElement) return;
+        return origAdd.call(this, type, fn, options);
+      };
+    }
     if (hls) {
       const can = HTMLMediaElement.prototype.canPlayType;
       HTMLMediaElement.prototype.canPlayType = function (type) {
@@ -174,7 +185,7 @@ async function open(browser, opts = {}) {
         return real(wrapped, ms, ...args);
       };
     }
-  }, { hls: !!opts.hls });
+  }, { hls: !!opts.hls, dropCanplay: !!opts.dropCanplay });
 
   const json = (route, body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body), headers: { 'cache-control': 'no-store' } });
   await context.route((u) => u.pathname.startsWith('/api/'), async (route) => {
@@ -230,13 +241,14 @@ async function open(browser, opts = {}) {
     }
     if (m === 'GET' && p === `/api/items/${ITEM}/file`) {
       if (opts.badFile) return route.fulfill({ status: 200, contentType: 'text/plain', body: 'this is not a video' });
+      const fileBytes = opts.audioOnly ? audioOnlyBytes : longBytes;
       const range = /bytes=(\d*)-(\d*)/.exec(req.headers().range ?? '');
       const start = range?.[1] ? Number(range[1]) : 0;
-      const end = range?.[2] ? Math.min(Number(range[2]), longBytes.length - 1) : longBytes.length - 1;
+      const end = range?.[2] ? Math.min(Number(range[2]), fileBytes.length - 1) : fileBytes.length - 1;
       return route.fulfill({
         status: range ? 206 : 200,
-        headers: { 'content-type': 'video/mp4', 'accept-ranges': 'bytes', 'content-range': `bytes ${start}-${end}/${longBytes.length}` },
-        body: longBytes.subarray(start, end + 1),
+        headers: { 'content-type': 'video/mp4', 'accept-ranges': 'bytes', 'content-range': `bytes ${start}-${end}/${fileBytes.length}` },
+        body: fileBytes.subarray(start, end + 1),
       });
     }
     unmocked.push(`${m} ${p}`);
@@ -407,6 +419,27 @@ try {
     check('a failed stream: and it is gone with the error', !(await s.spinner()));
     await sleep(400);
     check('a failed stream: it stays gone', !(await s.spinner()));
+  });
+
+  // Playback running without a 'canplay' event still reveals the video and stops the spinner.
+  // Mutant: only oncanplay calls markReady() (no onplaying/onTimeUpdate fallback).
+  await scenario('loading: art clears without canplay', { dropCanplay: true, item: { backdrop: '/api/images/tmdb/w1280/art.jpg' } }, async (s) => {
+    await s.go('#/play/1');
+    await s.ready();
+    await until('the art to fade without canplay', async () => (await s.loadingArt())?.opacity === '0');
+    check('loading art without canplay: fades out once playing', !(await s.spinner()));
+  });
+
+  // Audio playing while the video track decodes nothing (videoWidth === 0) fails instead of staying
+  // behind the loading art and spinner forever.
+  // Mutant: no videoWidth === 0 / noVideoSince check (keeps playing audio behind loading art or black).
+  await scenario('loading: audio-only video track fails', { audioOnly: true, item: { backdrop: '/api/images/tmdb/w1280/art.jpg' } }, async (s) => {
+    await s.go('#/play/1');
+    await s.page.locator('.overlay[role=alert]').waitFor({ timeout: 15000 });
+    const said = await s.page.locator('.overlay[role=alert]').textContent();
+    check('audio-only video: shows Cannot play error', said.includes('Cannot play this item') && !(await s.spinner()), said);
+    await until('the loading art to clear on error', async () => (await s.loadingArt())?.opacity === '0');
+    check('audio-only video: loading art is dismissed on error', true);
   });
 
   // A click on the scrubber seeks to the time under the pointer: fraction of the bar times the

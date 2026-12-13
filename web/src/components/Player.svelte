@@ -108,6 +108,8 @@
   let chunkFailed = false;
   /** Times in a row the server dropped our session and we started another (reset once playback runs). */
   let sessionRestarts = 0;
+  /** Playback position where audio-only (0x0 video) playback was first seen, or null. */
+  let noVideoSince: number | null = null;
 
   const isHlsUrl = (url: string) => new URL(url).pathname.endsWith('.m3u8');
 
@@ -335,6 +337,7 @@
   function release() {
     // Unloading resets the clock to 0 and fires `timeupdate` and `pause` for it: keep the position
     // first, and nothing reports until the next stream is at its start.
+    noVideoSince = null;
     progress.end();
     stopTicker();
     hls?.destroy();
@@ -414,6 +417,16 @@
     void start(progress.position(), wantPlay);
   }
 
+  /** Mark the stream ready once a decodable video frame exists (or AirPlay owns the picture). */
+  function markReady() {
+    const v = el;
+    if (!v || (!wireless && v.videoWidth === 0 && v.videoHeight === 0)) return;
+    noVideoSince = null;
+    sessionRestarts = 0;
+    limitRetries = 0;
+    if (phase === 'starting') phase = 'ready';
+  }
+
   /** Start a stream at `at` seconds into the file, replacing the current one; `play` it once loaded. */
   async function start(at: number, play = true) {
     const run = ++attempt;
@@ -422,6 +435,7 @@
     release();
     progress.begin(at);
     phase = 'starting';
+    noVideoSince = null;
     error = '';
     airplayNotice = '';
     playback = undefined;
@@ -468,8 +482,8 @@
 
     const url = mediaUrl(pb.url);
     const v = el!;
-    if (!isHlsUrl(url) || v.canPlayType('application/vnd.apple.mpegurl')) {
-      v.src = url; // direct file, or native HLS (Safari / iOS)
+    if (!isHlsUrl(url) || nativeAirPlay) {
+      v.src = url; // direct file, or AirPlay-capable Safari native HLS (AirPlay requires a server URL)
     } else {
       let Hls: typeof HlsType;
       try {
@@ -484,37 +498,45 @@
       }
       if (destroyed || run !== attempt) return;
       if (!Hls.isSupported()) {
-        fail('This browser cannot play HLS streams.');
-        return;
-      }
-      // The playlist is the whole file, so a resume is just a start position: the server cuts in
-      // at that segment, and later seeks anywhere are plain segment requests it answers by itself.
-      const h = new Hls({
-        startPosition: at > 0 ? at : -1,
-        backBufferLength: 60,
-        maxBufferLength: 40,
-      });
-      let networkRetries = 0;
-      let mediaRetries = 0;
-      h.on(Hls.Events.ERROR, (_evt, data) => {
-        if (h !== hls) return;
-        if (sessionStopped(data)) {
-          stoppedElsewhere(); // stopped on purpose: not to be started again on its own
-        } else if (sessionGone(data)) {
-          // The server ends a session that is not asked for anything for a while: the same URL will
-          // never work again (hls.js would retry it for half a minute). Start a new session at the
-          // current position instead; if that keeps failing the same way, stop (startLoad cannot
-          // revive a playlist that 404s).
-          if (!sessionLost(run, progress.position(), wantsToPlay()) && data.fatal) fail(`Stream error: ${data.details}`);
-        } else if (!data.fatal) {
+        // Fall back to native HLS only when MSE / hls.js is unavailable (e.g. older iOS WebKit):
+        // desktop Chromium reports canPlayType('application/vnd.apple.mpegurl') for BuiltInHlsPlayer,
+        // which stalls video on fMP4 HLS and ignores #EXT-X-START.
+        if (v.canPlayType('application/vnd.apple.mpegurl')) {
+          v.src = url;
+        } else {
+          fail('This browser cannot play HLS streams.');
           return;
-        } else if (data.type === Hls.ErrorTypes.NETWORK_ERROR && networkRetries++ < 3) h.startLoad();
-        else if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRetries++ < 2) h.recoverMediaError();
-        else fail(`Stream error: ${data.details}`);
-      });
-      hls = h;
-      h.loadSource(url);
-      h.attachMedia(v);
+        }
+      } else {
+        // The playlist is the whole file, so a resume is just a start position: the server cuts in
+        // at that segment, and later seeks anywhere are plain segment requests it answers by itself.
+        const h = new Hls({
+          startPosition: at > 0 ? at : -1,
+          backBufferLength: 60,
+          maxBufferLength: 40,
+        });
+        let networkRetries = 0;
+        let mediaRetries = 0;
+        h.on(Hls.Events.ERROR, (_evt, data) => {
+          if (h !== hls) return;
+          if (sessionStopped(data)) {
+            stoppedElsewhere(); // stopped on purpose: not to be started again on its own
+          } else if (sessionGone(data)) {
+            // The server ends a session that is not asked for anything for a while: the same URL will
+            // never work again (hls.js would retry it for half a minute). Start a new session at the
+            // current position instead; if that keeps failing the same way, stop (startLoad cannot
+            // revive a playlist that 404s).
+            if (!sessionLost(run, progress.position(), wantsToPlay()) && data.fatal) fail(`Stream error: ${data.details}`);
+          } else if (!data.fatal) {
+            return;
+          } else if (data.type === Hls.ErrorTypes.NETWORK_ERROR && networkRetries++ < 3) h.startLoad();
+          else if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRetries++ < 2) h.recoverMediaError();
+          else fail(`Stream error: ${data.details}`);
+        });
+        hls = h;
+        h.loadSource(url);
+        h.attachMedia(v);
+      }
     }
     if (play)
       v.play().catch(() => {
@@ -603,7 +625,10 @@
       const changed = wireless !== state.wireless;
       airplayAvailable = state.available;
       wireless = state.wireless;
-      if (state.wireless) airplayNotice = '';
+      if (state.wireless) {
+        airplayNotice = '';
+        markReady();
+      }
       if (!state.wireless) airplayTargetName = '';
       if (changed) {
         airplayError = '';
@@ -611,7 +636,21 @@
       }
     });
     // A plain listener: it fires several times a second, and Svelte's handlers each set a timer.
-    const onTimeUpdate = () => progress.update();
+    const onTimeUpdate = () => {
+      progress.update();
+      if (!el || el.paused || el.seeking || el.readyState < 2) return;
+      if (progress.target > 0 && el.currentTime < progress.target - 3) return;
+      if (el.videoWidth > 0 || wireless) {
+        markReady();
+        return;
+      }
+      // Playback is advancing with no decoded video dimensions (e.g. an unsupported video codec):
+      // give the first frame a moment before failing rather than playing audio behind the loading art.
+      if (noVideoSince === null || el.currentTime < noVideoSince) noVideoSince = el.currentTime;
+      if (el.currentTime - noVideoSince >= 1.5) {
+        fail('The browser could not play the video for this item: this format may not be supported.');
+      }
+    };
     v.addEventListener('timeupdate', onTimeUpdate);
     v.textTracks.addEventListener('addtrack', showNativeSubtitle);
     audioIndex = defaultAudio(item.streams);
@@ -737,10 +776,10 @@
       onplay={onPlay}
       onpause={onPause}
       onended={onEnded}
-      oncanplay={() => {
-        sessionRestarts = 0;
-        limitRetries = 0;
-        if (phase === 'starting') phase = 'ready';
+      oncanplay={markReady}
+      onplaying={markReady}
+      onresize={() => {
+        if (el && (el.readyState >= 3 || (!el.paused && el.readyState >= 2))) markReady();
       }}
       onerror={onVideoError}
     ></video>
