@@ -17,7 +17,7 @@ nonisolated final class WindowSceneProbeTests: XCTestCase {
         probe.onGone = { gone += 1 }
         let root = UIViewController()
         root.view.addSubview(probe)
-        let window = try Self.show(root)
+        let window = try TestHosting.host(root)
         defer { window.isHidden = true }
         let scene = try XCTUnwrap(window.windowScene)
         XCTAssertTrue(seen.last === scene, "the probe did not report its window's scene")
@@ -37,7 +37,7 @@ nonisolated final class WindowSceneProbeTests: XCTestCase {
     @MainActor func testTheRootStaysAWindowUnderAFullScreenPlayer() async throws {
         let model = AppModel()
         let root = UIHostingController(rootView: RootView().environment(model))
-        let window = try Self.show(root)
+        let window = try TestHosting.host(root)
         defer { window.isHidden = true }
         try await Self.wait("the root did not register its window") { model.windowCount == 1 }
 
@@ -49,14 +49,6 @@ nonisolated final class WindowSceneProbeTests: XCTestCase {
     }
 
     // MARK: helpers
-
-    @MainActor private static func show(_ root: UIViewController) throws -> UIWindow {
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
-        window.rootViewController = root
-        window.makeKeyAndVisible()
-        return window
-    }
 
     /// Presents a stand-in for the player the way `PlayerPresenter` does: full screen, animated.
     @MainActor private static func coverWithPlayer(_ root: UIViewController) async {

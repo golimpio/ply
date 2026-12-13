@@ -21,18 +21,11 @@ nonisolated final class PlayerControlsTests: XCTestCase {
                                   request: PlayRequest(itemId: 1, startSec: 0))
     }
 
-    @MainActor
-    private func scene() throws -> UIWindowScene {
-        try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-    }
-
     /// A window to present a player in, with UIKit's animations off while the test runs: these tests are
     /// about what is presented, not how fast (the simulator's Slow Animations stretches one past a wait).
     @MainActor
     private func presentingWindow() throws -> UIWindow {
-        let window = UIWindow(windowScene: try scene())
-        window.rootViewController = UIViewController()
-        window.makeKeyAndVisible()
+        let window = try TestHosting.host(UIViewController())
         UIView.setAnimationsEnabled(false)
         addTeardownBlock { @MainActor in
             UIView.setAnimationsEnabled(true)
@@ -45,17 +38,13 @@ nonisolated final class PlayerControlsTests: XCTestCase {
     @MainActor
     private func frames<V: View>(of view: V, needs: [String]) throws -> (frames: [String: CGRect], window: UIWindow) {
         var collected: [String: CGRect] = [:]
-        let window = UIWindow(windowScene: try scene())
-        window.rootViewController = UIHostingController(
-            rootView: view.preferredColorScheme(.dark).onPreferenceChange(PlayerLayoutFramesKey.self) { collected = $0 }
+        let window = try TestHosting.host(
+            UIHostingController(
+                rootView: view.preferredColorScheme(.dark).onPreferenceChange(PlayerLayoutFramesKey.self) { collected = $0 }
+            )
         )
-        window.makeKeyAndVisible()
-        let deadline = Date().addingTimeInterval(3)
-        while Date() < deadline, !needs.allSatisfy({ collected[$0] != nil }) {
-            window.layoutIfNeeded()
-            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
-        }
-        RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        TestHosting.settle(window) { needs.allSatisfy { collected[$0] != nil } }
+        TestHosting.spin(0.2)
         return (collected, window)
     }
 
@@ -199,32 +188,27 @@ nonisolated final class PlayerControlsTests: XCTestCase {
     }
 
     @MainActor
-    private func wait(_ seconds: TimeInterval) {
-        RunLoop.current.run(until: Date().addingTimeInterval(seconds))
-    }
-
-    @MainActor
     func testControlsHideOnTheirOwnWhilePlayingButNotUnderAFingerOrForVoiceOver() {
         let (chrome, playback) = playingChrome("test-device-player-autohide")
         defer { chrome.detach(); playback.player.pause() }
         chrome.wake()
         XCTAssertTrue(chrome.visible)
-        wait(0.3)
+        TestHosting.spin(0.3)
         XCTAssertFalse(chrome.visible, "playing, untouched: the controls go")
 
         chrome.wake()
         chrome.holding = true
-        wait(0.3)
+        TestHosting.spin(0.3)
         XCTAssertTrue(chrome.visible, "a finger on the timeline keeps them up")
         chrome.holding = false
-        wait(0.3)
+        TestHosting.spin(0.3)
         XCTAssertFalse(chrome.visible, "and they go once it lets go")
 
         // VoiceOver or Switch Control: hidden controls would leave nothing to reach, so they stay.
         let (assisted, assistedPlayback) = playingChrome("test-device-player-voiceover", assistive: true)
         defer { assisted.detach(); assistedPlayback.player.pause() }
         assisted.wake()
-        wait(0.3)
+        TestHosting.spin(0.3)
         XCTAssertTrue(assisted.visible)
         assisted.toggle()
         XCTAssertTrue(assisted.visible)
@@ -239,16 +223,12 @@ nonisolated final class PlayerControlsTests: XCTestCase {
         var ended = 0
         presenter.present(playback("test-device-player-close"), in: window.windowScene) { ended += 1 }
 
-        func spin(until done: () -> Bool) {
-            let deadline = Date().addingTimeInterval(3)
-            while Date() < deadline, !done() { RunLoop.current.run(until: Date().addingTimeInterval(0.02)) }
-        }
-        spin { window.rootViewController?.presentedViewController is PlayerViewController }
+        TestHosting.settle(nil) { window.rootViewController?.presentedViewController is PlayerViewController }
         let player = try XCTUnwrap(window.rootViewController?.presentedViewController as? PlayerViewController)
         XCTAssertEqual(ended, 0)
 
         player.onClose?()
-        spin { window.rootViewController?.presentedViewController == nil }
+        TestHosting.settle(nil) { window.rootViewController?.presentedViewController == nil }
         XCTAssertEqual(ended, 1)
         XCTAssertNil(window.rootViewController?.presentedViewController)
     }
@@ -298,24 +278,20 @@ nonisolated final class PlayerControlsTests: XCTestCase {
         playbackScene.present(playback) { ended += 1 }
         defer { playbackScene.dismiss {} }
 
-        func spin(until done: () -> Bool) {
-            let deadline = Date().addingTimeInterval(3)
-            while Date() < deadline, !done() { RunLoop.current.run(until: Date().addingTimeInterval(0.02)) }
-        }
         var presented: PlayerViewController? { window.rootViewController?.presentedViewController as? PlayerViewController }
-        spin { presented != nil }
+        TestHosting.settle(nil) { presented != nil }
         let player = try XCTUnwrap(presented)
 
         // On this screen: nothing to hide to.
         player.onCollapse?()
-        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        TestHosting.spin(0.5)
         XCTAssertTrue(presented === player)
         XCTAssertNil(playbackScene.miniPlayer)
 
         // On a TV: the player steps aside, the play goes on.
         player.transport.externalPlaybackChanged(true)
         player.onCollapse?()
-        spin { presented == nil }
+        TestHosting.settle(nil) { presented == nil }
         XCTAssertNil(presented)
         XCTAssertTrue(playbackScene.miniPlayer === player.transport)
         XCTAssertTrue(playbackScene.presentation.shown, "the window still holds the play")
@@ -323,7 +299,7 @@ nonisolated final class PlayerControlsTests: XCTestCase {
         XCTAssertEqual(ended, 0)
 
         playbackScene.expand()
-        spin { presented != nil }
+        TestHosting.settle(nil) { presented != nil }
         XCTAssertTrue(presented === player, "the same player, the play going on")
         XCTAssertNil(playbackScene.miniPlayer)
         XCTAssertTrue(playbackScene.presentation.onScreen)
@@ -333,25 +309,25 @@ nonisolated final class PlayerControlsTests: XCTestCase {
         // the play when the player leaves the window.
         player.onCollapse?()
         playbackScene.expand()
-        spin { presented == nil }
-        spin { presented != nil }
+        TestHosting.settle(nil) { presented == nil }
+        TestHosting.settle(nil) { presented != nil }
         XCTAssertTrue(presented === player)
         XCTAssertEqual(ended, 0)
 
         // The TV goes away under the mini-player.
         player.onCollapse?()
-        spin { presented == nil }
+        TestHosting.settle(nil) { presented == nil }
         playback.player.play()
         XCTAssertNotEqual(playback.player.timeControlStatus, .paused)
         player.transport.externalPlaybackChanged(false)
-        spin { presented != nil }
+        TestHosting.settle(nil) { presented != nil }
         XCTAssertTrue(presented === player)
         XCTAssertEqual(playback.player.timeControlStatus, .paused, "it does not play on, unseen, on this device")
         XCTAssertNil(playbackScene.miniPlayer)
         XCTAssertEqual(ended, 0)
 
         player.onClose?()
-        spin { presented == nil }
+        TestHosting.settle(nil) { presented == nil }
         XCTAssertEqual(ended, 1)
     }
 
@@ -364,23 +340,18 @@ nonisolated final class PlayerControlsTests: XCTestCase {
         let playbackScene = PlaybackScene(presenter: PlayerPresenter())
         playbackScene.windowScene = window.windowScene
         defer { playbackScene.dismiss {} }
-        func spin(until done: () -> Bool) {
-            let deadline = Date().addingTimeInterval(3)
-            while Date() < deadline, !done() { RunLoop.current.run(until: Date().addingTimeInterval(0.02)) }
-        }
-        func settle() { RunLoop.current.run(until: Date().addingTimeInterval(0.5)) }
         var presented: PlayerViewController? { window.rootViewController?.presentedViewController as? PlayerViewController }
         var ended = 0
         /// Presents a play, puts it on a TV and hides its remote; returns its player.
         func collapsedPlay(_ id: String) throws -> PlayerViewController {
             let play = playback(id)
             playbackScene.present(play) { ended += 1 }
-            spin { presented?.playback === play }
+            TestHosting.settle(nil) { presented?.playback === play }
             let player = try XCTUnwrap(presented)
-            settle() // its first word from AirPlay ("not on a TV") lands before the test puts it on one
+            TestHosting.spin(0.5) // its first word from AirPlay ("not on a TV") lands before the test puts it on one
             player.transport.externalPlaybackChanged(true)
             player.onCollapse?()
-            spin { presented == nil }
+            TestHosting.settle(nil) { presented == nil }
             XCTAssertTrue(playbackScene.miniPlayer === player.transport)
             return player
         }
@@ -388,12 +359,12 @@ nonisolated final class PlayerControlsTests: XCTestCase {
         // On the screen, a TV dropping leaves the play playing where it is.
         let first = playback("test-device-mini-onscreen")
         playbackScene.present(first) { ended += 1 }
-        spin { presented != nil }
+        TestHosting.settle(nil) { presented != nil }
         let onScreen = try XCTUnwrap(presented)
         first.player.play()
         onScreen.transport.externalPlaybackChanged(true)
         onScreen.transport.externalPlaybackChanged(false)
-        settle()
+        TestHosting.spin(0.5)
         XCTAssertTrue(presented === onScreen)
         XCTAssertNotEqual(first.player.timeControlStatus, .paused)
         first.player.pause()
@@ -402,12 +373,12 @@ nonisolated final class PlayerControlsTests: XCTestCase {
         let replaced = try collapsedPlay("test-device-mini-replaced")
         let replacing = playback("test-device-mini-replacing")
         playbackScene.present(replacing) { ended += 1 }
-        spin { presented?.playback === replacing }
+        TestHosting.settle(nil) { presented?.playback === replacing }
         XCTAssertFalse(presented === replaced)
         XCTAssertNil(playbackScene.miniPlayer)
         XCTAssertTrue(playbackScene.presentation.onScreen)
         replaced.transport.externalPlaybackChanged(false)
-        settle()
+        TestHosting.spin(0.5)
         XCTAssertFalse(presented === replaced, "the replaced play's player does not come back")
 
         // A play that ends under the mini-player takes it away.
@@ -416,7 +387,7 @@ nonisolated final class PlayerControlsTests: XCTestCase {
         XCTAssertNil(playbackScene.miniPlayer)
         XCTAssertFalse(playbackScene.presentation.shown)
         finished.transport.externalPlaybackChanged(false)
-        settle()
+        TestHosting.spin(0.5)
         XCTAssertNil(presented, "an ended play's player does not come back when its TV drops")
 
         // The window goes away under the mini-player (AppModel then closes the play, which drops the TV).
@@ -424,7 +395,7 @@ nonisolated final class PlayerControlsTests: XCTestCase {
         playbackScene.forget()
         XCTAssertNil(playbackScene.miniPlayer)
         forgotten.transport.externalPlaybackChanged(false)
-        settle()
+        TestHosting.spin(0.5)
         XCTAssertNil(presented, "a forgotten play's player does not come back when its TV drops")
         XCTAssertEqual(ended, 0, "none of these was the person closing a player")
     }
@@ -445,7 +416,7 @@ nonisolated final class PlayerControlsTests: XCTestCase {
             player.tearDown()
             released = player
         }
-        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        TestHosting.spin(0.3)
         XCTAssertNil(released)
     }
 }
