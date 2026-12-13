@@ -98,6 +98,14 @@
     remember(STATE, first);
   }
 
+  /** A window resize: mount the rows for the new width now; the ResizeObserver's measure() then sets
+   *  the columns, and the re-anchor effect keeps the first card. An update() here would recompute
+   *  `first` with the old columns before measure() has run, so the re-anchor would aim at the wrong row. */
+  function onWindowResize() {
+    if (!el) return;
+    place(screenTop());
+  }
+
   /** Where the page scrolls to for `at` to be the first card on screen. */
   const scrollFor = (at: First, gridTop: number) => gridTop + topOf(at.index, at.offset, pitch, cols) - under;
 
@@ -288,7 +296,7 @@
   });
 </script>
 
-<svelte:window onscroll={schedule} onresize={schedule} />
+<svelte:window onscroll={schedule} onresize={onWindowResize} />
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions (the keys move between the links inside) -->
 <div
