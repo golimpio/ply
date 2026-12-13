@@ -142,15 +142,15 @@
   }
   .badges {
     position: absolute;
-    top: 8px;
-    left: 8px;
+    top: var(--space-px-8);
+    left: var(--space-px-8);
     display: flex;
     gap: var(--space-px-4);
   }
   .corner {
     position: absolute;
-    top: 8px;
-    right: 8px;
+    top: var(--space-px-8);
+    right: var(--space-px-8);
     display: flex;
     align-items: center;
     gap: var(--space-px-4);

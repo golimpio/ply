@@ -332,7 +332,6 @@ code {
   border: 1px solid var(--line-badge);
   border-radius: var(--radius-sm);
   white-space: nowrap;
-  backdrop-filter: var(--glass-blur);
 }
 .badge.hdr {
   color: var(--on-warn);
@@ -410,10 +409,9 @@ code {
 .panel-card,
 .settings-panel,
 .callout-card {
-  background: var(--surface-panel);
+  background: var(--surface-raised);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  backdrop-filter: var(--glass-blur);
 }
 .settings-panel {
   display: grid;
@@ -899,14 +897,13 @@ select.settings-input option {
   font-variant-numeric: tabular-nums;
   line-height: var(--lh-tight);
   color: var(--text);
-  background: var(--glass);
-  border: 1px solid var(--glass-line);
+  background: var(--surface-badge);
+  border: 1px solid var(--line-badge);
   border-radius: var(--radius-pill);
   white-space: nowrap;
-  backdrop-filter: var(--glass-blur);
 }
 a.score-chip:hover {
-  border-color: var(--glass-line-hover);
+  border-color: var(--line-hover);
 }
 .score-chip .score-name {
   font-weight: var(--fw-semibold);

@@ -31,9 +31,8 @@
     width: fit-content;
     max-width: 100%;
     margin-bottom: var(--space-0850);
-    background: var(--glass);
-    border: 1px solid var(--glass-line);
-    backdrop-filter: var(--glass-blur);
+    background: var(--surface-badge);
+    border: 1px solid var(--line-badge);
     border-radius: var(--radius-pill);
     color: var(--text);
     transition:
@@ -43,10 +42,10 @@
   }
   .back:hover {
     background: var(--fill-hover);
-    border-color: var(--glass-line-hover);
+    border-color: var(--line-hover);
     color: var(--text);
   }
-  /* On a picture: glass, like the badges and chips set on one. */
+  /* On a picture: floats over the hero. */
   .over {
     position: absolute;
     top: calc(env(safe-area-inset-top) + var(--bar-h) + var(--space-0500));

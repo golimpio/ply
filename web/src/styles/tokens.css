@@ -249,6 +249,7 @@
   --space-px-2: 2px;
   --space-px-3: 3px;
   --space-px-4: 4px;
+  --space-px-8: 8px;
   --space-px-16: 16px;
   --space-px-26: 26px;
   --kbd-pad-y: 0.1em;
@@ -267,16 +268,12 @@
   --surface-bar-fade: var(--velvet-950-a45); /* the header over a hero */
   --surface-tabbar: var(--velvet-950-a86);
   --surface-tooltip: var(--velvet-950-a90);
-  --surface-badge: var(--velvet-950-a72);
+  --surface-badge: var(--velvet-900); /* opaque: the text stays 4.5:1 over any artwork */
   --surface-tag: var(--velvet-950-a75); /* "Watched" on an episode's still */
   --surface-well: var(--black-a18); /* a sunken list (the folder picker) */
   --surface-inset: var(--black-a12); /* rows nested in a panel */
   --surface-video: var(--black);
-  /* Glass: what sits on a picture (badges, rating chips). */
-  --glass: var(--velvet-950-a55);
-  --glass-line: var(--white-a16);
-  --glass-line-hover: var(--white-a45);
-  --glass-blur: blur(6px);
+  /* Blur: the frosted surfaces that stay (dialogs, menus, bars). */
   --blur-dialog: blur(24px);
   --blur-menu: blur(20px);
   --blur-popover: blur(16px);
@@ -599,13 +596,10 @@
   --surface-bar-fade: var(--paper-sheet-fade);
   --surface-tabbar: var(--paper-sheet);
   --surface-tooltip: var(--paper-dialog);
-  --surface-badge: var(--paper-sheet);
+  --surface-badge: var(--paper-bg);
   --surface-tag: var(--paper-sheet);
   --surface-well: var(--ink-a04);
   --surface-inset: var(--ink-a04);
-  --glass: var(--paper-sheet);
-  --glass-line: var(--ink-a16);
-  --glass-line-hover: var(--ink-a45);
   --fill-faint: var(--ink-a04);
   --fill-subtle: var(--ink-a06);
   --fill: var(--ink-a06);

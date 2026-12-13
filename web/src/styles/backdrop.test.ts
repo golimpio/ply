@@ -16,7 +16,7 @@ const unprefixed = (body: string) => /(^|;)backdrop-filter:/.test(body);
 describe('backdrop-filter in the built CSS', () => {
   it.each([
     ['the dialogs (Dialog, the search palette)', /^dialog\.svelte-/, 2],
-    ['shared panels and menus', /(?:^|,)\.panel-card(?:,|$)/, 1],
+    ['the season-row arrows', /^\.arrow(\.back|\.forward)?\.svelte-/, 1],
     ["the header, once scrolled", /^\.bar\.scrolled\.svelte-/, 1],
     ['the tab bar', /^\.tabs\.svelte-/, 1],
   ])('%s: unprefixed, for Chrome and Firefox', (_, selector, at_least) => {
@@ -24,6 +24,14 @@ describe('backdrop-filter in the built CSS', () => {
     // Positive control: the rules are there, with a blur.
     expect(blurred.length).toBeGreaterThanOrEqual(at_least);
     for (const body of blurred) expect(unprefixed(body), body).toBe(true);
+  });
+
+  it('the badges, rating chips, panels and the setup card are opaque (no glass blur)', () => {
+    const blurred = (body: string) => body.includes('backdrop-filter') && !body.includes('backdrop-filter:none');
+    const opaque = [/^\.badge/, /\.score-chip/, /\.panel-card/, /\.callout-card/, /\.setup\.svelte-/, /^\.back\.svelte-/];
+    for (const sel of opaque) {
+      expect(rules(sel).filter(blurred)).toEqual([]);
+    }
   });
 
   it('the header when not scrolled has no backdrop-filter (transparent over hero)', () => {

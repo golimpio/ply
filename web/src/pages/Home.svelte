@@ -528,10 +528,9 @@
     padding: var(--space-1100) var(--space-1250);
     background:
       radial-gradient(120% 140% at 0% 0%, color-mix(in oklab, var(--accent) 16%, transparent), transparent 60%),
-      var(--surface-panel);
+      var(--surface-raised);
     border: 1px solid var(--line);
     border-radius: var(--radius-lg);
-    backdrop-filter: var(--glass-blur);
   }
   .setup h2 {
     margin-bottom: var(--space-0200);
