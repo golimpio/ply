@@ -121,7 +121,7 @@
     display: grid;
     gap: var(--space-0500);
   }
-  .review li {
+  .review > li {
     display: grid;
     grid-template-columns: 2.6rem 1fr auto;
     align-items: center;

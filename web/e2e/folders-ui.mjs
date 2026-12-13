@@ -766,6 +766,9 @@ const scenarios = {
     await lost.locator('summary').click();
     const links = await lost.locator('details a').evaluateAll((as) => as.map((a) => `${a.getAttribute('href')} ${a.textContent}`));
     check('each episode links to its item', links.join('|') === '#/item/41 pilot.mkv|#/item/42 finale.mkv', links.join('|'));
+    // Mutant caught: the card's grid (`.review li`) also laid out the episode rows, squeezing a file name into the poster column.
+    const lines = await lost.locator('details code').evaluateAll((cs) => cs.map((c) => c.getClientRects().length));
+    check('each file name sits on one line', lines.length === 2 && lines.every((n) => n === 1), lines.join(','));
     check('the match is not called unsure for it', !(await lost.textContent()).includes('not for sure'));
     const plain = page.locator('ul.review > li', { has: page.locator('a.title:has-text("Plain")') });
     check('a movie has no episode list', (await plain.locator('details').count()) === 0); // positive control above
