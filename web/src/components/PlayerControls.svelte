@@ -865,8 +865,8 @@
     display: inline-grid;
     place-items: center;
     flex: none;
-    width: 2.75rem;
-    height: 2.75rem;
+    width: var(--target-min);
+    height: var(--target-min);
     padding: 0;
     color: inherit;
     background: none;
@@ -986,10 +986,6 @@
   @media (max-width: 600px) {
     /* Phones: double-tap skips 10 s and PiP is a system gesture; Full screen,
        subtitles and audio always stay. */
-    .ctl {
-      width: 2.5rem;
-      height: 2.5rem;
-    }
     .ctl.skip,
     .ctl.stop,
     .ctl.pip,

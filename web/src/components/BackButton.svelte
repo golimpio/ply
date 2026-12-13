@@ -23,7 +23,7 @@
   .back {
     display: inline-flex;
     align-items: center;
-    min-height: 2.25rem;
+    min-height: var(--target-min);
     gap: var(--space-0350);
     padding: var(--space-0350) var(--space-0950) var(--space-0350) var(--space-0650);
     font-size: var(--fs-sm-3);

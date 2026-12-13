@@ -146,8 +146,8 @@
     align-self: center;
   }
   .arrows .btn {
-    min-height: 2rem;
-    width: 2rem;
+    min-height: var(--target-min);
+    width: var(--target-min);
   }
   ul {
     list-style: none;

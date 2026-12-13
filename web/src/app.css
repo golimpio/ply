@@ -374,7 +374,7 @@ code {
   align-items: center;
   justify-content: center;
   gap: var(--space-0450);
-  min-height: 2.25rem;
+  min-height: var(--target-min);
   padding: var(--space-0300) var(--space-0900);
   font: inherit;
   font-size: var(--fs-sm-3);

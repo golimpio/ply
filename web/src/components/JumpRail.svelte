@@ -119,6 +119,15 @@
     opacity: var(--opacity-rail-idle);
     transition: opacity var(--motion-hover);
   }
+  /* A finger-wide hit area for the jump rail, wider than the compact letters it shows. */
+  .az::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 100%;
+    width: calc(var(--target-min) - var(--rail-w));
+  }
   .az:hover,
   .az:focus-within,
   .az.active {
