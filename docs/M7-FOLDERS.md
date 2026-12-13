@@ -126,8 +126,9 @@ CREATE TABLE item_archive (
     is archived for it, with the show's name, and comes back only for an episode of that show.
   - A file **moved** into a folder of another type (a movie into a shows folder) is read again the same way (`MoveItem`);
     a plain rename keeps its match.
-- **Review:** an episode with no number is flagged `needs_review` unless it is in an `Extras`, `Featurettes` or
-  `Behind The Scenes` folder. A show's entry in `GET /api/metadata/review` lists its flagged episodes (`episodes: [{id, path}]`).
+- **Review:** an episode with no number is flagged `needs_review`. A file in an extras folder or carrying an extra
+  marker (a Plex suffix or a scene-style word) is an extra: never episode 0, never on this list
+  (`docs/M14-EXTRAS.md`). A show's entry in `GET /api/metadata/review` lists its flagged episodes (`episodes: [{id, path}]`).
 
 ## Overlap
 - Adding a folder that is inside, or contains, an active folder is refused (400, naming the other folder).

@@ -1,7 +1,6 @@
 # M14: Extras
 
-Status: **draft, 2026-12-13.** The decisions below are proposed defaults; the owner confirms them before building
-(see "Decisions to confirm"). Plan: `docs/superpowers/plans/2026-12-13-m14-extras.md`.
+Status: **built, 2026-12-13.** Plan: `docs/superpowers/plans/2026-12-13-m14-extras.md`.
 
 M13 made trailers files of the library, played by ply's own player. Every other extra (featurettes, deleted scenes,
 behind the scenes, interviews...) was a non-goal: in a films folder it is skipped and never indexed
@@ -34,7 +33,7 @@ the title's page; ply should too.
   episode; "Trailer Park Boys S01E01" stays an episode.
 - A Specials (season 0) episode becomes an extra. `Specials/` is a Season folder, not an extras folder.
 
-## Decisions to confirm (proposed defaults)
+## Decisions taken
 1. **A new item kind `extra`**, not a reuse of `trailer` and not a separate table: the player, direct play,
    transcoding, HLS and the iOS player work unchanged (M13's reasoning).
 2. **The `Trailer` button stays as it is.** Trailers are not repeated in the Extras list.
@@ -96,7 +95,7 @@ Folder names match case-insensitively and with `.`/`_` read as spaces (`Behind.T
   (`kind <> 'trailer'`, `== KindTrailer`) uses it, so extras are excluded in the same places with no second list.
 - **Reclassifying.** Films' extras were never indexed: the next scan finds them as new files. Rows of files that are
   extras by the rules above but were indexed as episodes (episode 0) or versions of a film (scene style) become extras
-  when the typed folders are read again once (`m14.extras`, as `m13.trailers`).
+  when the typed folders are read again once (`m14.extras` is live, as `m13.trailers`).
 
 ## API
 `GET /api/titles/{id}/extras`:
@@ -109,7 +108,8 @@ Folder names match case-insensitively and with `.`/`_` read as spaces (`Behind.T
 ```
 - Sorted by type in the table's order, then season (series' own first, then ascending), then name.
 - `season` is present for a series' extra that belongs to a season, absent otherwise. `extras` is never null.
-- Listed with online lookups on or off (they are files). Unknown title → 404. No store → 503, as other title routes.
+- Listed with online lookups on or off (they are files). Unknown title → 404; a store error → 500, as trailers: the
+  store is mandatory (`Options.Store`), every title route dereferences it, so there is no 503.
 - The item JSON (`ItemSummary`, `GET /api/items/{id}`) gains `extraName` and `extraType` for an extra, so the player
   can title it.
 
