@@ -12,7 +12,7 @@ import (
 // MoveItem points an existing item at the file it was moved or renamed to,
 // keeping its id and so everything that hangs off it (streams, progress, edits).
 // It updates what comes from the path (path, root, kind, title, year, show, season,
-// episode) and the mtime, which a move does not always keep.
+// episode, owner and extra fields) and the mtime, which a move does not always keep.
 //
 // A move that leaves the item the kind it was, in the show it was, keeps its
 // matches. One that changes its kind (a movie moved to a shows folder is an episode
@@ -47,7 +47,8 @@ func (s *Store) MoveItem(ctx context.Context, id int64, it *Item) error {
 		if oldKind != it.Kind || (it.Kind == KindEpisode && oldShow != it.Show) {
 			shows := map[string]bool{}
 			if err := setParsedRow(ctx, tx, ParsedRow{ID: id, Kind: it.Kind, Title: it.Title, Year: it.Year, Show: it.Show,
-				Season: it.Season, Episode: it.Episode, NeedsReview: it.NeedsReview}, now, shows); err != nil {
+				Season: it.Season, Episode: it.Episode, NeedsReview: it.NeedsReview, OwnerDir: it.OwnerDir,
+				ExtraType: it.ExtraType, ExtraName: it.ExtraName}, now, shows); err != nil {
 				return err
 			}
 			names := slices.Collect(maps.Keys(shows))
@@ -58,9 +59,11 @@ func (s *Store) MoveItem(ctx context.Context, id int64, it *Item) error {
 		}
 		_, err = tx.ExecContext(ctx, `
 			UPDATE items SET title = ?, year = ?, season = ?, episode = ?,
+				owner_dir = ?, extra_type = ?, extra_name = ?,
 				needs_review = CASE WHEN ? = 'episode' THEN ? ELSE needs_review END
 			WHERE id = ?`,
-			it.Title, it.Year, it.Season, it.Episode, it.Kind, it.NeedsReview, id)
+			it.Title, it.Year, it.Season, it.Episode, it.OwnerDir, it.ExtraType, it.ExtraName,
+			it.Kind, it.NeedsReview, id)
 		return err
 	})
 }

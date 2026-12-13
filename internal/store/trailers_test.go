@@ -120,6 +120,18 @@ func TestMigration022KeepsItemsAndAllowsExtra(t *testing.T) {
 	if _, err := s.rw.Exec(`INSERT INTO items (kind, path, root, size, mtime, added_at, updated_at) VALUES ('clip', '/m/c.mp4', '/m', 1, 1, 1, 1)`); err == nil {
 		t.Error("a clip was taken")
 	}
+	// Everything keys on the path, and the rebuild must not have lost the UNIQUE constraint.
+	if _, err := s.rw.Exec(`INSERT INTO items (kind, path, root, size, mtime, added_at, updated_at)
+		VALUES ('movie', '/m/Heat.mkv', '/m', 1, 1, 1, 1)`); err == nil {
+		t.Error("a second row with a taken path was taken: path is no longer UNIQUE")
+	}
+	// 021 ran ANALYZE, and the rebuild in 022 dropped the statistics with the old table:
+	// 022 ANALYZEs too, so that the planner keeps seeking path instead of scanning by kind
+	// (the per-aside film probes).
+	var stats int
+	if err := s.ro.QueryRow(`SELECT COUNT(*) FROM sqlite_stat1 WHERE tbl = 'items'`).Scan(&stats); err != nil || stats == 0 {
+		t.Errorf("items' planner statistics = %d rows, %v; want some (022 must ANALYZE, as 021 does)", stats, err)
+	}
 }
 
 func trailerAt(path, ownerDir, title string, year int, show string) *Item {

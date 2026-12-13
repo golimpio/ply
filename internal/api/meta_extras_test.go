@@ -84,28 +84,33 @@ func TestTitleExtrasShapeAndOrder(t *testing.T) {
 		ExtraType: store.ExtraFeaturette, ExtraName: "Z"})
 	early := addExtraOf(t, m, store.Item{Title: "Cool Show", Show: "Cool Show", Season: 1,
 		ExtraType: store.ExtraBehindTheScenes, ExtraName: "Gag reel"})
+	// Season 0 (Specials) is a season like any other: it sorts after the series' own (-1)
+	// and before season 2, and the JSON carries it as 0.
+	special := addExtraOf(t, m, store.Item{Title: "Cool Show", Show: "Cool Show", Season: 0,
+		ExtraType: store.ExtraFeaturette, ExtraName: "Special Feature"})
 
 	got, body := extrasOf(t, m, m.showTitle)
-	wantIDs := []int64{level, a, b, late, early, other}
+	wantIDs := []int64{level, special, a, b, late, early, other}
 	if ids := extraIDs(got.Extras); !slices.Equal(ids, wantIDs) {
 		t.Fatalf("extras order = %v, want %v; body: %s", ids, wantIDs, body)
 	}
 	for i, want := range []struct{ name, typ string }{
-		{"Making Sherlock", store.ExtraFeaturette}, {"a", store.ExtraFeaturette},
-		{"B", store.ExtraFeaturette}, {"Z", store.ExtraFeaturette},
-		{"Gag reel", store.ExtraBehindTheScenes}, {"Unlocking Sherlock", store.ExtraOther},
+		{"Making Sherlock", store.ExtraFeaturette}, {"Special Feature", store.ExtraFeaturette},
+		{"a", store.ExtraFeaturette}, {"B", store.ExtraFeaturette},
+		{"Z", store.ExtraFeaturette}, {"Gag reel", store.ExtraBehindTheScenes},
+		{"Unlocking Sherlock", store.ExtraOther},
 	} {
 		if ex := got.Extras[i]; ex.Name != want.name || ex.Type != want.typ {
 			t.Errorf("extras[%d] = %+v, want %q of type %q", i, ex, want.name, want.typ)
 		}
 	}
-	if got.Extras[0].DurationSec != 60 || got.Extras[5].DurationSec != 3540.2 {
-		t.Errorf("durations = %v, %v; want the rows' (60, 3540.2)", got.Extras[0].DurationSec, got.Extras[5].DurationSec)
+	if got.Extras[0].DurationSec != 60 || got.Extras[6].DurationSec != 3540.2 {
+		t.Errorf("durations = %v, %v; want the rows' (60, 3540.2)", got.Extras[0].DurationSec, got.Extras[6].DurationSec)
 	}
 
 	// -1 is the one season without a number: the series' own has none, every season has its
 	// number (0 is a season like any other).
-	wantSeasons := []int{-1, 2, 2, 3, 1, 3}
+	wantSeasons := []int{-1, 0, 2, 2, 3, 1, 3}
 	for i, want := range wantSeasons {
 		if s := got.Extras[i].Season; want < 0 {
 			if s != nil {

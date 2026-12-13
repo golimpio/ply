@@ -66,10 +66,23 @@ Folder names match case-insensitively and with `.`/`_` read as spaces (`Behind.T
     for a trailer in `Trailers/`. An extras folder straight in a films root is nobody's: an extra with OwnerDir `""`,
     never listed (as a `Trailers/` folder there).
   - Series: anywhere below the series' folder (`ShowDir`), at the series level or in a Season folder.
-- **Plex suffix.** The stem ends in one of the suffixes (`-featurette`, ...): `reExtraName` today, no space before the
-  dash. Owner as an inline trailer's: the file's folder, Title/Year from the text before the suffix. In a film's own
-  folder the owner is found whatever they say (as for trailers); in a shared folder only a name that is the film's
-  attaches (Plex wants extras in a film's own folder anyway).
+  - A root is never its own extras folder, for films and for shows (IR2): a shows root `/tv/Extras` (the show's own
+    folder) keeps `/tv/Extras/Extras.S01E01.mkv` as episode 1 of "Extras", and `/tv/Extras/Featurettes/z.mkv` is still
+    a featurette of it. A show's folder named like an extras folder also keeps its numbered episodes when it is the
+    only folder below the root (`/tv` + `/tv/Extras/Extras.S01E01.mkv`).
+  - At a **films root**, the direct parent names `Scenes`, `Shorts`, `Other`, `Extras`, `Extra` and `Bonus` are film
+    folders, not extras folders (IR1): `/m/Shorts/My Short (2020).mkv` is the film "My Short" (2020) and
+    `/m/Extras/x.mkv` the film "x" — reading them as extras would make every film in them invisible. The unambiguous
+    dumps `Featurettes`, `Behind The Scenes`, `Deleted Scenes` and `Interviews` stay extras folders there, so
+    `/m/Featurettes/x.mkv` is nobody's extra (Review Focus 5). Inside a title's own folder
+    (`/m/Heat (1995)/Shorts/…`) all seven are extras folders.
+- **Plex suffix.** The stem ends in one of the suffixes (`-featurette`, ...): `reExtraName` today, normally with no
+  space before the dash but lenient about it — whatever comes before the suffix is the name's text, so
+  `Heat (1995) - Featurette.mkv` matches too (and the space is cleaned away). Owner as an inline trailer's: the file's
+  folder, Title/Year from the text before the suffix. In a film's own folder the owner is found whatever they say (as
+  for trailers); in a shared folder only a name that is the film's attaches (Plex wants extras in a film's own folder
+  anyway). For a series, a numbered episode wins (IR3): `Show.S01E05-The-Interview.mkv` is episode 5, never a suffix
+  extra, as a marker word does not make one an extra either.
 - **Scene style.** A marker of the table appears as whole words in the stem, and:
   - Films: the stem has a year (`parseMovie` finds one) and the marker comes **after** the year:
     `Heat.1995.Featurette.Making.Heat.1080p.mkv` is an extra of Heat (1995); `Extras (2005).mkv` is a film.

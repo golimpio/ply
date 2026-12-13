@@ -51,3 +51,8 @@ CREATE INDEX items_browse ON items (kind, show, season, episode);
 CREATE INDEX items_title ON items (title_id);
 CREATE INDEX items_match ON items (match_state, next_attempt_at);
 CREATE INDEX items_fingerprint ON items (size, fingerprint);
+
+-- 021 ran ANALYZE, and the rebuild above emptied items' rows from sqlite_stat1 with the old
+-- indexes: without this the planner loses them and the per-aside film probes scan every movie
+-- instead of seeking path. One pass at upgrade, as 021 does.
+ANALYZE;

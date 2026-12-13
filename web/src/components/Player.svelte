@@ -765,7 +765,7 @@
         onAirPlay={pickAirPlay}
         receivers={airplayChoice ? receivers : []}
         onReceiver={connectReceiver}
-        year={item.kind === 'episode' ? undefined : item.year || undefined}
+        year={item.kind === 'movie' || item.kind === 'trailer' ? item.year || undefined : undefined}
         artwork={artSrc(item, 'backdrop')}
         duration={item.durationSec}
         {audioTracks}

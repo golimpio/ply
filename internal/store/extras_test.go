@@ -188,6 +188,30 @@ func TestExtrasStayOutOfLists(t *testing.T) {
 	if p := entryProgress(t, s, ep); p == nil || !p.Watched() {
 		t.Errorf("control: marking the episode watched gave %+v; want a watch", p)
 	}
+
+	// The matcher's queue and the needs-attention list are the films': pending, the film is
+	// due (the positive control) and the extra is not; unmatched, the film is listed and the
+	// extra never.
+	if err := s.SetItemMatch(ctx, film, Match{State: MatchPending}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetItemMatch(ctx, ex, Match{State: MatchPending}); err != nil {
+		t.Fatal(err)
+	}
+	due, err := s.DueItems(ctx, 1, 10)
+	if err != nil || len(due) != 1 || due[0].ID != film {
+		t.Errorf("DueItems = %+v, %v; want the film alone", due, err)
+	}
+	if err := s.SetItemMatch(ctx, film, Match{State: MatchUnmatched}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetItemMatch(ctx, ex, Match{State: MatchUnmatched}); err != nil {
+		t.Fatal(err)
+	}
+	review, err := s.ReviewList(ctx)
+	if err != nil || len(review) != 1 || review[0].ItemID != film {
+		t.Errorf("ReviewList = %+v, %v; want the film alone", review, err)
+	}
 }
 
 // Listed is the one predicate for the kinds that are listed, and ExtraTypes is in the

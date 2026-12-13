@@ -53,11 +53,26 @@ var extraLabels = map[string]string{
 	store.ExtraOther:           "Extra",
 }
 
+// filmRootDirs are the extras folder names that a films root may also use for its films: at
+// a films root, a folder with one of these names holds films, not extras (docs/M14-EXTRAS.md,
+// "Reading rules"). The unambiguous dumps (Featurettes, Behind The Scenes, Deleted Scenes,
+// Interviews) are extras folders wherever they are, so they are not here.
+var filmRootDirs = map[string]bool{
+	"scenes": true, "shorts": true, "other": true, "extras": true, "extra": true, "bonus": true,
+}
+
 // extraTypeOfDir is the type of an extras folder, and whether name is one. clean reads
 // "." and "_" as spaces and collapses them, so the names match as they read.
 func extraTypeOfDir(name string) (typ string, ok bool) {
 	typ, ok = extraDirs[strings.ToLower(clean(name))]
 	return typ, ok
+}
+
+// isFilmRootDir reports whether dir is a folder straight in a films root whose name is also
+// an extras folder: at a films root that is a folder of films ("Shorts" holds short films).
+func isFilmRootDir(dir, root string) bool {
+	return filepath.Clean(filepath.Dir(dir)) == filepath.Clean(root) &&
+		filmRootDirs[strings.ToLower(clean(filepath.Base(dir)))]
 }
 
 // markerType is the type of the marker reExtraMarker matched: each alternative is a
@@ -77,11 +92,16 @@ func extraOf(r Root, path string) (Parsed, bool) {
 	dir := filepath.Dir(path)
 	stem := baseStem(path)
 
-	// Plex's folder: the direct parent is one of the extras folders — but never a films
-	// root itself, whose own name can be one ("My Short (2020).mkv" in a Shorts folder is a
-	// film, and its folder is not a Shorts folder of extras).
+	// Plex's folder: the direct parent is one of the extras folders — but never the root
+	// itself, whose own name can be one (a root of "Shorts" holds films, and a show called
+	// "Extras" keeps its numbered episodes), for every kind.
 	folderType, inExtrasDir := extraTypeOfDir(filepath.Base(dir))
-	if inExtrasDir && r.Kind != KindShows && filepath.Clean(dir) == filepath.Clean(r.Path) {
+	if filepath.Clean(dir) == filepath.Clean(r.Path) {
+		inExtrasDir = false
+	}
+	// At a films root the ambiguous names are folders of films: "Shorts" holds short films,
+	// and taking it for extras would make every one of them invisible (IR1).
+	if inExtrasDir && r.Kind != KindShows && isFilmRootDir(dir, r.Path) {
 		inExtrasDir = false
 	}
 	if inExtrasDir {
@@ -113,6 +133,11 @@ func extraOf(r Root, path string) (Parsed, bool) {
 		typ := strings.ToLower(m[2])
 		p := Parsed{Kind: store.KindExtra, ExtraType: typ, ExtraName: extraName(m[1], typ)}
 		if r.Kind == KindShows {
+			// A numbered episode is an episode, whatever its suffix says (IR3), as a
+			// marker word's does not make one.
+			if _, found := matchEpisode(stem); found {
+				return Parsed{}, false
+			}
 			return seriesExtra(r.Path, path, p, m[1]), true
 		}
 		p.OwnerDir = dir

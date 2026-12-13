@@ -62,7 +62,8 @@ const EXTRAS = [
   { ...row, id: 61, kind: 'extra', title: 'The Matrix', extraName: 'Gag Reel', extraType: 'other', addedAt: 0, durationSec: 300 },
   { ...row, id: 62, kind: 'extra', title: 'Sherlock', extraName: 'Unlocking Sherlock', extraType: 'other', season: 3, addedAt: 0, durationSec: 3540 },
   // A film's suffix-layout extra: its own name is its title, so the owner is not repeated.
-  { ...row, id: 63, kind: 'extra', title: 'Making of', extraName: 'Making of', extraType: 'featurette', addedAt: 0, durationSec: 240 },
+  // It carries its film's year, which the player must not show on an extra.
+  { ...row, id: 63, kind: 'extra', title: 'Making of', year: 1999, extraName: 'Making of', extraType: 'featurette', addedAt: 0, durationSec: 240 },
   // A type this build does not know: it reads as an "other" extra, never an error.
   { ...row, id: 64, kind: 'extra', title: 'Heat (1995)', extraName: 'Mystery clip', extraType: 'mystery', addedAt: 0, durationSec: 90 },
 ];
@@ -185,7 +186,7 @@ const scenarios = {
   // Mutants caught: the player using item.title for an extra (it would say "Sherlock"); the
   // subtitle left empty for an extra (as a film's is); a suffix-layout extra's owner repeated
   // in its subtitle ("Featurette · Making of"); an unknown extra type throwing instead of
-  // reading "Extra".
+  // reading "Extra"; the film's year shown on an extra's title.
   async 'the player titles an extra, and says whose it is'(browser) {
     const { context, page, items, errors } = await open(browser);
     await page.goto(`${base}/#/play/62`);
@@ -196,9 +197,12 @@ const scenarios = {
     const sub = (await page.locator('.titles .subtitle').first().textContent())?.trim();
     check('the subtitle is the type label and the owner', sub === 'Extra · Sherlock', sub);
 
-    // A film's suffix-layout extra: its title is its own name, so the type stands alone.
+    // A film's suffix-layout extra: its title is its own name, so the type stands alone, and
+    // the film's year is not the extra's.
     await page.goto(`${base}/#/play/63`);
-    await page.waitForFunction(() => document.querySelector('.titles .title')?.textContent?.trim() === 'Making of');
+    await page.waitForFunction(() => (document.querySelector('.titles .title')?.textContent ?? '').includes('Making of'));
+    const extraTitle = (await page.locator('.titles .title').first().textContent())?.trim();
+    check('an extra’s player title has no year', extraTitle === 'Making of', extraTitle);
     const own = (await page.locator('.titles .subtitle').first().textContent())?.trim();
     check('an extra named after itself shows the type alone', own === 'Featurette', own);
 

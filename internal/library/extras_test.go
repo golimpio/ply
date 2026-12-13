@@ -18,6 +18,7 @@ func TestExtraOf(t *testing.T) {
 	untyped := Root{Path: "/m"} // a folder nobody typed yet reads as films
 	tv := Root{Path: "/tv", Kind: KindShows}
 	sherlock := Root{Path: "/tv/Sherlock", Kind: KindShows} // a root that is the show's own folder
+	tvExtras := Root{Path: "/tv/Extras", Kind: KindShows}   // ... named for an extras folder too
 	shorts := Root{Path: "/m/Shorts", Kind: KindMovies}     // a films root named for an extras folder
 
 	extra := func(typ, name string) Parsed {
@@ -64,6 +65,14 @@ func TestExtraOf(t *testing.T) {
 			show(store.ExtraBehindTheScenes, "Sherlock", "Sherlock", -1), true, ""},
 		{sherlock, "/tv/Sherlock/Extras/z.mkv",
 			show(store.ExtraOther, "z", "Sherlock", -1), true, ""},
+		// A root is never its own extras folder, for shows too (IR2): a show whose folder is
+		// named like one keeps its numbered episodes, while its extras folders still work.
+		{tvExtras, "/tv/Extras/Extras.S01E01.mkv", Parsed{}, false, store.KindEpisode},
+		{tvExtras, "/tv/Extras/Featurettes/z.mkv",
+			show(store.ExtraFeaturette, "z", "Extras", -1), true, ""},
+		{tvExtras, "/tv/Extras/Season 1/Extras.S01E01.mkv", Parsed{}, false, store.KindEpisode},
+		// A Plex suffix does not override an episode number (IR3).
+		{tv, "/tv/Show/Show.S01E05-The-Interview.mkv", Parsed{}, false, store.KindEpisode},
 		// The show's folder is the first folder below the root (ShowDir), even when it is
 		// named like an extras folder: only the file's own extras folder is skipped.
 		{tv, "/tv/Extras/Featurettes/x.mkv",
@@ -91,6 +100,13 @@ func TestExtraOf(t *testing.T) {
 		{m, "/m/Bonus.Track.2019.mkv", Parsed{}, false, store.KindMovie},
 		// An extras folder straight in a films root is nobody's.
 		{m, "/m/Featurettes/x.mkv", film(store.ExtraFeaturette, "x", "", "", 0), true, ""},
+		// At a films root the collection names hold films, not extras (IR1); the unambiguous
+		// dumps above stay extras, and inside a title's own folder all seven are extras folders.
+		{m, "/m/Shorts/My Short (2020).mkv", Parsed{}, false, store.KindMovie},
+		{m, "/m/Other/The Film (2019).mkv", Parsed{}, false, store.KindMovie},
+		{m, "/m/Extras/x.mkv", Parsed{}, false, store.KindMovie},
+		{m, "/m/Heat (1995)/Shorts/Making.mkv",
+			film(store.ExtraShort, "Making", "/m/Heat (1995)", "Heat", 1995), true, ""},
 		// A root is never its own extras folder: a films root named for one holds films, and
 		// a show whose folder is named for one keeps its numbered episodes.
 		{shorts, "/m/Shorts/My Short (2020).mkv", Parsed{}, false, store.KindMovie},
@@ -133,6 +149,26 @@ func TestExtraOf(t *testing.T) {
 	if p := ParseNameIn(tv, "/tv/Extras/Extras.S01E01.mkv"); p.Kind != store.KindEpisode || p.Show != "Extras" ||
 		p.Season != 1 || p.Episode != 1 {
 		t.Errorf("the Extras show's episode = %+v; want Extras S01E01", p)
+	}
+	// The same show as the root itself, at the root and in a Season folder (IR2).
+	if p := ParseNameIn(tvExtras, "/tv/Extras/Extras.S01E01.mkv"); p.Kind != store.KindEpisode || p.Show != "Extras" ||
+		p.Season != 1 || p.Episode != 1 {
+		t.Errorf("the Extras root's own episode = %+v; want Extras S01E01", p)
+	}
+	if p := ParseNameIn(tvExtras, "/tv/Extras/Season 1/Extras.S01E01.mkv"); p.Kind != store.KindEpisode || p.Show != "Extras" ||
+		p.Season != 1 || p.Episode != 1 {
+		t.Errorf("the Extras root's Season 1 episode = %+v; want Extras S01E01", p)
+	}
+	// The films the collection names hold, and the episode a suffix must not take (IR1, IR3).
+	if p := ParseNameIn(m, "/m/Other/The Film (2019).mkv"); p.Kind != store.KindMovie || p.Title != "The Film" || p.Year != 2019 {
+		t.Errorf("a film in an Other root = %+v; want The Film (2019)", p)
+	}
+	if p := ParseNameIn(m, "/m/Extras/x.mkv"); p.Kind != store.KindMovie || p.Title != "x" {
+		t.Errorf("a film in an Extras root = %+v; want the film x", p)
+	}
+	if p := ParseNameIn(tv, "/tv/Show/Show.S01E05-The-Interview.mkv"); p.Kind != store.KindEpisode ||
+		p.Show != "Show" || p.Season != 1 || p.Episode != 5 {
+		t.Errorf("a suffixed episode = %+v; want Show S01E05", p)
 	}
 }
 

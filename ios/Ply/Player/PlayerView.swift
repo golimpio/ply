@@ -428,8 +428,10 @@ struct PlayerRemoteView: View {
                         .plyHeroTitleStyle(size: 24)
                         .multilineTextAlignment(.center)
                     if let item {
-                        Text(Format.facts(item.isEpisode ? (item.episodeTitle ?? item.title) : item.year.map(String.init),
-                                          item.durationSec > 0 ? Format.runtime(item.durationSec) : nil))
+                        // An extra has no year of its own: the owner's is not it (docs/M14-EXTRAS.md).
+                        let facts = item.isEpisode ? (item.episodeTitle ?? item.title)
+                            : (item.isExtra ? nil : item.year.map(String.init))
+                        Text(Format.facts(facts, item.durationSec > 0 ? Format.runtime(item.durationSec) : nil))
                             .plyMicroSpecsStyle()
                             .textCase(.uppercase)
                     }

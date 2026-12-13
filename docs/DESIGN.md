@@ -282,6 +282,7 @@ ItemSummary {id, kind, title, year, show, season, episode, episodeTitle, duratio
              + (M6) titleId?, poster?, backdrop?, logo?, rating?, certification?, genres?: [string], matchState,
              needsReview, sortTitle (movies only: episodes sort by show, season, episode), and for episodes overview?,
              still? (image fields are relative URLs, with ?token=)
+             + (M14) extraName?, extraType? (an extra's; omitted on a film or an episode)
 ItemDetail  ItemSummary + {path(basename only), folder (the directory that holds the file), size, bitrate,
              streams:[Stream], subtitles:[{key, language,
              title, format, image:bool, url?}], playback: Playback, meta?: TitleDetail,
@@ -686,6 +687,13 @@ Svelte 5 (runes) + Vite + TypeScript, hls.js. No UI framework; small hand-writte
   list again, which makes it playable or takes it away. None, or a failed download: no button. Nothing is loaded from
   YouTube or Vimeo. Keyed by the title id: after a fixed match the old title's are gone at once. Tested by
   `lib/trailers.test.ts` and `e2e/trailers-ui.mjs`.
+- **Extras** (`components/ExtrasSection.svelte`, `lib/extras.ts`; M14, `docs/M14-EXTRAS.md`): a film's page (not an
+  episode's) and a show's list the title's extras from `GET /api/titles/{id}/extras`, after the collections, grouped
+  by type in the types' order (no heading when there is one type); a row (play icon, name, the season label for a
+  series' extra, duration) opens ply's own player on the extra (`#/play/<itemId>`), titled with the extra's own name
+  and "Type · owner" beneath (a suffix-layout extra's own name is its title, so the type stands alone). An extra plays
+  from the start, with no progress and, unlike a film, no year. None: no section. Tested by `lib/extras.test.ts` and
+  `e2e/extras-ui.mjs`.
 - Dev: `vite` proxy `/api` → `http://localhost:8420`. `npm run build` → `web/dist`, embedded by `web/embed.go`.
   Keep `web/dist/.gitkeep` so `go build` works before the first web build (`all:dist`).
 
