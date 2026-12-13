@@ -26,6 +26,7 @@
   import BackButton from '../components/BackButton.svelte';
   import Badges from '../components/Badges.svelte';
   import CollectionsSection from '../components/CollectionsSection.svelte';
+  import ExtrasSection from '../components/ExtrasSection.svelte';
   import EditTitle from '../components/EditTitle.svelte';
   import FixMatch from '../components/FixMatch.svelte';
   import Hero from '../components/Hero.svelte';
@@ -540,6 +541,11 @@
     {/if}
 
     <CollectionsSection {collections} />
+
+    <!-- A film's own extras; an episode's meta is its show's, whose extras are on its page. -->
+    {#if item?.kind === 'movie' && meta}
+      {#key meta.id}<ExtrasSection titleId={meta.id} />{/key}
+    {/if}
 
     <section class="detail-section file" aria-labelledby="file-title">
       <div class="detail-section-head file-head">

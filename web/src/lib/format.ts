@@ -68,7 +68,9 @@ export function episodeLabel(season?: number, episode?: number): string {
   return `S${s}E${e}`;
 }
 
-export function seasonLabel(season: number): string {
+/** "Specials" for 0, "Season N"; "" when no season is given (an extra of the series' own, M14). */
+export function seasonLabel(season?: number): string {
+  if (season === undefined) return '';
   return season === 0 ? 'Specials' : `Season ${season}`;
 }
 

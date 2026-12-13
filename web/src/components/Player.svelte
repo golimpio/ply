@@ -3,6 +3,7 @@
   import type HlsType from 'hls.js';
   import { api, ApiError, mediaUrl, type ItemDetail, type Playback, type Receiver, type Stream, type Subtitle } from '../lib/api';
   import { messageOf } from '../lib/errors';
+  import { EXTRA_LABELS } from '../lib/extras';
   import { episodeLabel, formatAudioTrack, languageLabel, methodLabel } from '../lib/format';
   import { needsReceiverChoice, observeAirPlay, reachesTarget, showAirPlay, supportsAirPlay } from '../lib/airplay';
   import { Heartbeat } from '../lib/heartbeat';
@@ -666,13 +667,21 @@
     airplayError = el && showAirPlay(el) ? '' : 'AirPlay could not open. Try choosing a device again.';
   }
 
-  const title = $derived(item.kind === 'episode' ? item.episodeTitle || item.title : item.title);
+  const title = $derived(
+    item.kind === 'episode'
+      ? item.episodeTitle || item.title
+      : item.kind === 'extra'
+        ? item.extraName || item.title
+        : item.title,
+  );
   const subtitle = $derived(
     item.kind === 'episode'
       ? [item.show, episodeLabel(item.season, item.episode)].filter(Boolean).join(' · ')
       : item.kind === 'trailer'
         ? 'Trailer'
-        : '',
+        : item.kind === 'extra' && item.extraType
+          ? [EXTRA_LABELS[item.extraType].one, item.title].filter(Boolean).join(' · ')
+          : '',
   );
   /**
    * The picture the item's own page opens on. It stands in while the stream is prepared: on a NAS

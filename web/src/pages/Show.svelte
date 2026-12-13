@@ -17,6 +17,7 @@
   import BackButton from '../components/BackButton.svelte';
   import Badges from '../components/Badges.svelte';
   import CollectionsSection from '../components/CollectionsSection.svelte';
+  import ExtrasSection from '../components/ExtrasSection.svelte';
   import EditTitle from '../components/EditTitle.svelte';
   import FixMatch from '../components/FixMatch.svelte';
   import Hero from '../components/Hero.svelte';
@@ -386,6 +387,10 @@
     </section>
 
     <CollectionsSection {collections} />
+
+    {#if meta}
+      {#key meta.id}<ExtrasSection titleId={meta.id} />{/key}
+    {/if}
   </div>
 
   {#if meta?.cast.length || meta?.crew.length}
