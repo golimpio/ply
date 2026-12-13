@@ -412,7 +412,8 @@ const scenarios = {
   // Mutants caught: an arrow drawn while the row fits, or missing while it does not; an arrow drawn
   // at an end with nothing that way; an arrow that scrolls the page rather than the row; the room
   // beside the row dropped (an arrow over the selected poster's ring); the focus dropped with an
-  // arrow that goes; no room under the row; the room taken out of the window on a wide screen.
+  // arrow that goes; no room under the row; the room taken out of the window on a wide screen; an
+  // arrow drawn outside the window while its room is inside.
   async 'a row with more seasons than it shows pages with an arrow at the edge that has more'(browser) {
     // The same seasons at a width that fits them all: nothing to page to, so no arrows (and the
     // positive control for the row that has them).
@@ -429,9 +430,22 @@ const scenarios = {
       const wrap = document.querySelector('.row-wrap').getBoundingClientRect();
       const card = document.querySelector('#season-tab-1 .frame').getBoundingClientRect();
       const head = document.querySelector('.season-head').getBoundingClientRect();
-      return { sideways: document.documentElement.scrollWidth > innerWidth, inside: wrap.left >= 0 && wrap.right <= innerWidth, wrap: [Math.round(wrap.left), Math.round(wrap.right)], onColumn: Math.round(card.left - head.left) };
+      // The arrows sit in that room: the wrapper inside the window is not enough if one of them is not.
+      const arrows = [...document.querySelectorAll('.row-wrap .arrow')].map((a) => a.getBoundingClientRect());
+      return { sideways: document.documentElement.scrollWidth > innerWidth, inside: wrap.left >= 0 && wrap.right <= innerWidth, arrowsIn: arrows.every((a) => a.left >= 0 && a.right <= innerWidth), wrap: [Math.round(wrap.left), Math.round(wrap.right)], arrows: arrows.map((a) => [Math.round(a.left), Math.round(a.right)]), onColumn: Math.round(card.left - head.left) };
     });
     check('a wide window keeps the room inside itself, the posters on the page column', !pulled.sideways && pulled.inside && pulled.onColumn === 0, JSON.stringify(pulled));
+    check('the forward arrow drawn at its start sits inside the window', pulled.arrowsIn, JSON.stringify(pulled.arrows));
+    // The row's end draws the back arrow, the one in the room on the tight side (the window's edge). It
+    // sits its inset in, which is the focus ring's 2 px and 3 px offset, so the ring is not cut there.
+    await wide.page.locator('[role="tablist"][aria-label="Seasons"]').evaluate((el) => (el.scrollLeft = el.scrollWidth));
+    await until(async () => (await wide.page.locator('.row-wrap .arrow.back').count()) === 1);
+    const atEdge = await wide.page.evaluate(() => {
+      const a = document.querySelector('.arrow.back').getBoundingClientRect();
+      const cs = getComputedStyle(document.documentElement);
+      return { arrow: [Math.round(a.left), Math.round(a.right)], ring: parseFloat(cs.getPropertyValue('--focus-ring-w')) + parseFloat(cs.getPropertyValue('--focus-offset')), window: innerWidth };
+    });
+    check('the back arrow sits inside the window with its focus ring', atEdge.arrow[0] >= atEdge.ring && atEdge.arrow[1] <= atEdge.window, JSON.stringify(atEdge));
     await wide.context.close();
 
     // Narrow enough that one page of the row leaves seasons either way (at 800 a page reaches the end).
