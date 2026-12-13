@@ -253,6 +253,7 @@ bad input → 400, TMDB unreachable → 502, lookups off (no key / `-metadata=fa
 | DELETE | `/api/items/{id}/match` | unmatch; returns ItemDetail |
 | PATCH | `/api/titles/{id}` | `{title?, sortTitle?, year?, overview?, tagline?}` (at least one) → title `locked`; returns TitleDetail |
 | GET | `/api/titles/{id}/trailers` | (M13) `{local: [{itemId, name, durationSec}], download?: {state: queued\|running\|failed, jobId?, error?}}`: the trailers on disk (`docs/M13-TRAILERS.md`), played as items; none: the download is queued when it can be (a video at YouTube or Vimeo, online lookups on, no failure remembered) and `download` says how it goes; unknown title → 404 |
+| GET | `/api/titles/{id}/extras` | (M14) `{extras: [{itemId, name, type, season?, durationSec}]}`: the extras on disk (`docs/M14-EXTRAS.md`), played as items, by type in the types' display order, then season (the series' own first, then ascending), then name ignoring case; `season` absent for the series' own and for a film's; `extras` never null; listed with online lookups off too; unknown title → 404 |
 | GET | `/api/people?q=` | `[PersonCard]` (≥1 title in the library, max 20; blank q → `[]`) |
 | GET | `/api/people/{id}` | `Person` (details fetched from TMDB on first visit, with `wikidataId`, `imdbId`) with `credits` for library titles, newest first |
 | GET | `/api/people/{id}/filmography` | `[PersonFilmographyEntry]` external titles best first, cached locally; empty with lookups off; 404 unknown person |

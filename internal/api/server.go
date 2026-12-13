@@ -234,6 +234,7 @@ func New(o Options) *Server {
 	mux.HandleFunc("GET /api/titles", s.handleTitles)
 	mux.HandleFunc("PATCH /api/titles/{id}", s.handlePatchTitle)
 	mux.HandleFunc("GET /api/titles/{id}/trailers", s.handleTitleTrailers)
+	mux.HandleFunc("GET /api/titles/{id}/extras", s.handleTitleExtras)
 	mux.HandleFunc("PUT /api/titles/{id}/watched", s.handleTitleWatched)
 	mux.HandleFunc("GET /api/collections", s.handleCollections)
 	mux.HandleFunc("GET /api/collections/{id}", s.handleCollection)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -93,6 +94,30 @@ func TestItemListsCarryMetadata(t *testing.T) {
 	cont := decode[[]ItemSummary](t, m.get("/api/continue"))
 	if len(cont) != 1 || cont[0].Poster == "" || cont[0].MatchState != "matched" {
 		t.Errorf("continue = %+v", cont)
+	}
+}
+
+// An extra's item summary carries its name and type, so that the player can title it; a
+// film's carries neither (docs/M14-EXTRAS.md, "API").
+func TestItemSummaryCarriesExtraFields(t *testing.T) {
+	m := newMetaEnv(t, apiToken)
+	ctx := context.Background()
+	film, err := m.store.GetEntry(ctx, m.mp4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ex := addExtraOf(t, m, store.Item{Title: film.Title, Year: film.Year, OwnerDir: filepath.Dir(film.Path),
+		ExtraType: store.ExtraBehindTheScenes, ExtraName: "Making of"})
+	raw := decode[map[string]any](t, m.get(fmt.Sprintf("/api/items/%d", ex)))
+	if raw["extraName"] != "Making of" || raw["extraType"] != store.ExtraBehindTheScenes {
+		t.Errorf("an extra's item has extraName %v, extraType %v; want Making of, %s",
+			raw["extraName"], raw["extraType"], store.ExtraBehindTheScenes)
+	}
+	movie := decode[map[string]any](t, m.get(fmt.Sprintf("/api/items/%d", m.mp4)))
+	for _, k := range []string{"extraName", "extraType"} {
+		if _, there := movie[k]; there {
+			t.Errorf("a film's item has %q: %v", k, movie[k])
+		}
 	}
 }
 

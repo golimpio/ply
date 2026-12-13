@@ -76,6 +76,10 @@ type ItemSummary struct {
 	// Ratings (M10) are an episode's own: its IMDb rating when it has one, [] when it has none.
 	// A movie has no such field (its title's ratings are in Rating, and in meta.ratings).
 	Ratings []RatingEntry `json:"ratings,omitzero"`
+	// An extra's (M14): the name the player titles it with, and the type it is. Absent for
+	// every other kind.
+	ExtraName string `json:"extraName,omitempty"`
+	ExtraType string `json:"extraType,omitempty"`
 }
 
 // Subtitle describes a selectable subtitle track. Key is the ffprobe stream
@@ -160,6 +164,9 @@ func summarize(e store.Entry) ItemSummary {
 		if s.Title == "" {
 			s.Title = fmt.Sprintf("S%02dE%02d", e.Season, e.Episode)
 		}
+	}
+	if e.Kind == store.KindExtra {
+		s.ExtraName, s.ExtraType = e.ExtraName, e.ExtraType
 	}
 	if v, ok := playback.VideoStream(e.Streams); ok {
 		s.VideoCodec, s.Width, s.Height, s.HDR = v.Codec, v.Width, v.Height, v.HDR()
