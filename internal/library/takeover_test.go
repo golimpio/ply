@@ -385,8 +385,8 @@ func TestRowsOfAnUnmountedShareSurviveANarrowerConfiguration(t *testing.T) {
 	vol := filepath.Join(t.TempDir(), "NAS")
 	tv := filepath.Join(vol, "TV")
 	show := filepath.Join(tv, "Show", "Show.S01E01.mkv")
-	film := filepath.Join(vol, "Other", "Film (2000).mkv")
-	gone := filepath.Join(vol, "Other", "Gone (2001).mkv")
+	film := filepath.Join(vol, "Elsewhere", "Film (2000).mkv")
+	gone := filepath.Join(vol, "Elsewhere", "Gone (2001).mkv")
 	for i, p := range []string{show, film, gone} {
 		write(t, p, string(make([]byte, i+1)))
 	}

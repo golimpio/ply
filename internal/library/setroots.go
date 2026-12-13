@@ -204,7 +204,8 @@ func readings(root, kind string, items []store.RootItem) []store.ParsedRow {
 	for _, it := range items {
 		p := ParseNameIn(r, it.Path)
 		row := store.ParsedRow{ID: it.ID, Kind: p.Kind, Title: p.Title, Year: p.Year, Show: p.Show,
-			Season: p.Season, Episode: p.Episode, NeedsReview: p.NeedsReview, OwnerDir: p.OwnerDir}
+			Season: p.Season, Episode: p.Episode, NeedsReview: p.NeedsReview, OwnerDir: p.OwnerDir,
+			ExtraType: p.ExtraType, ExtraName: p.ExtraName}
 		have := it.ParsedRow
 		have.NeedsReview = row.NeedsReview
 		if have != row {

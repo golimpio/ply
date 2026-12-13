@@ -835,9 +835,6 @@ func (p *pass) visit(ctx context.Context, path string, d fs.DirEntry, claimant f
 	if !info.Mode().IsRegular() {
 		return nil
 	}
-	if r := claimant(path); r != "" && isPlexExtra(Root{Path: r, Kind: p.kinds[r]}, path) {
-		return nil // a featurette, a deleted scene: not a film (a row an earlier version made goes)
-	}
 	p.seen[path] = struct{}{}
 	root, ok := p.owners[path]
 	if !ok {
@@ -1558,6 +1555,8 @@ func itemFor(j job) store.Item {
 		Episode:     p.Episode,
 		NeedsReview: p.NeedsReview,
 		OwnerDir:    p.OwnerDir,
+		ExtraType:   p.ExtraType,
+		ExtraName:   p.ExtraName,
 		Path:        j.path,
 		Root:        j.root,
 		Size:        j.size,

@@ -232,13 +232,7 @@ func TestParseNameInShows(t *testing.T) {
 
 		// No episode number: episode 0, for review. The season still comes from the folder.
 		{"/tv/Breaking Bad/Season 2/Pilot.mkv", review("Breaking Bad", "Pilot", 2)},
-		{"/tv/The Wire/Specials/Behind the Scenes.mkv", review("The Wire", "Behind the Scenes", 0)},
-		// Extras are not episodes with a number to find: still episode 0, but nobody has to look.
-		{"/tv/Show/Season 1/Extras/Featurette.mkv", ep("Show", "Featurette", 1, 0)}, // the nearest Season folder up
-		{"/tv/Show/Featurettes/Making Of.mkv", ep("Show", "Making Of", 1, 0)},
-		{"/tv/Show/Season 2/Behind The Scenes/Interview.mkv", ep("Show", "Interview", 2, 0)},
-		{"/tv/Show/extra/Bloopers.mkv", ep("Show", "Bloopers", 1, 0)},
-		{"/tv/Show/Extras and More/Bloopers.mkv", review("Show", "Bloopers", 1)},   // only the folders by that name
+		{"/tv/Show/Extras and More/Unnumbered.mkv", review("Show", "Unnumbered", 1)}, // only the folders by that name
 		{"/tv/Show/The Matrix (1999).mkv", review("Show", "The Matrix (1999)", 1)}, // a movie in a shows folder
 		{"/tv/Show/2012 (2009).mkv", review("Show", "2012 (2009)", 1)},             // a year is not an episode
 		{"/tv/Show/1080p.mkv", review("Show", "", 1)},                              // nor a resolution
@@ -306,7 +300,7 @@ func TestParseNameInShowsRootIsTheShowFolder(t *testing.T) {
 		{"/shows/Breaking Bad/", "/shows/Breaking Bad/Season 2/E03.mkv", "Breaking Bad"},
 		{"/shows/Breaking Bad", "/shows/Breaking Bad/Season 2/Breaking Bad E03.mkv", "Breaking Bad"},
 		{"/shows/Breaking Bad", "/shows/Breaking Bad/Season 2/Better Call Saul E03.mkv", "Better Call Saul"}, // the name wins
-		{"/shows/Breaking Bad", "/shows/Breaking Bad/Season 2/Extras/E03.mkv", "Breaking Bad"},
+		{"/shows/Breaking Bad", "/shows/Breaking Bad/Season 2/Nested/E03.mkv", "Breaking Bad"},
 		{"/", "/Season 1/E01.mkv", ""}, // no name to give
 		{"/", "/E01.mkv", ""},          // nor here
 		{"/shows/Breaking Bad", "/shows/Breaking Bad/E03.mkv", "Breaking Bad"}, // a file straight in the root: the root's name
@@ -318,8 +312,8 @@ func TestParseNameInShowsRootIsTheShowFolder(t *testing.T) {
 	}
 }
 
-// A root with no type (a -media folder not guessed yet) parses exactly as
-// ParseName always has; so does a type nobody knows.
+// A root with no type (a -media folder not guessed yet) parses as ParseName does,
+// except for the extras layouts: those read as films do (docs/M14-EXTRAS.md).
 func TestParseNameInWithoutAKindIsParseName(t *testing.T) {
 	paths := []string{
 		"/m/The Matrix (1999).mkv", "/m/The.Matrix.1999.1080p.BluRay.x264-GROUP.mkv", "/m/1917.mp4",
