@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  endsAtLabel,
   formatAudioTrack,
   formatVideoSpec,
   isExternalSubtitle,
@@ -76,5 +77,15 @@ describe('trackFlags', () => {
     expect(trackFlags({ default: true })).toBe('default');
     expect(trackFlags({ forced: true })).toBe('forced');
     expect(trackFlags({})).toBe('');
+  });
+});
+
+describe('endsAtLabel', () => {
+  it('names the wall-clock time a duration ends at, and nothing for none', () => {
+    const now = new Date(2026, 0, 1, 22, 0, 0); // 22:00
+    expect(endsAtLabel(3600, now)).toBe('Ends 23:00');
+    expect(endsAtLabel(540, now)).toBe('Ends 22:09');
+    expect(endsAtLabel(0, now)).toBe('');
+    expect(endsAtLabel(-60, now)).toBe('');
   });
 });

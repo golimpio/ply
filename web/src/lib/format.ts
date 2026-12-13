@@ -22,6 +22,13 @@ export function formatClock(sec: number): string {
   return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
 }
 
+/** "Ends 22:14": the wall-clock time `sec` seconds from `now`, the live end of what is playing. */
+export function endsAtLabel(sec: number, now: Date = new Date()): string {
+  if (!sec || sec <= 0) return '';
+  const end = new Date(now.getTime() + sec * 1000);
+  return `Ends ${String(end.getHours()).padStart(2, '0')}:${String(end.getMinutes()).padStart(2, '0')}`;
+}
+
 export function formatBytes(n?: number): string {
   if (!n || n <= 0) return '';
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];

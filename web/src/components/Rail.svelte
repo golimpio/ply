@@ -6,7 +6,6 @@
   // between shelves (up/down), so the page works with a TV remote's D-pad.
   let {
     title,
-    index = '',
     subtitle = '',
     items,
     key,
@@ -16,8 +15,6 @@
     size = 'wide',
   }: {
     title: string;
-    /** Optional numbered chapter prefix (e.g. "01 / NEW ARRIVALS"). */
-    index?: string;
     /** Optional editorial note beside the heading. */
     subtitle?: string;
     items: T[];
@@ -77,7 +74,6 @@
 {#if items.length}
   <section class="rail">
     <header>
-      {#if index}<span class="chapter-idx tabular">{index}</span>{/if}
       <h2>{title}</h2>
       {#if subtitle}<span class="chapter-sub">{subtitle}</span>{/if}
       {#if more}<a class="more link" href={more.href}>{more.label}</a>{/if}
@@ -117,13 +113,6 @@
     gap: var(--space-0500) var(--space-1000);
     padding: 0 var(--gutter);
     margin-bottom: var(--space-1000);
-  }
-  .chapter-idx {
-    font-family: var(--font-mono);
-    font-size: var(--fs-2xs-2);
-    letter-spacing: var(--tracking-widest);
-    text-transform: uppercase;
-    color: var(--text-faint);
   }
   .chapter-sub {
     font-family: var(--font-display);
