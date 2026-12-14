@@ -154,9 +154,10 @@ Add `--target-min: 2.75rem` (44 px) and use it for shared buttons and chips, nar
 
 ### WP3 — Home (Gate 3)
 
-- Put **Continue watching** first whenever there is progress. Include the next unwatched episode of an active series when the cached data supports it.
-- Choose one feature in this order: newest unwatched film with a backdrop, newest film with a backdrop, then newest film. Render from the library entry immediately and enrich it when details arrive.
-- Remove the mood lens, Shuffle, Double Bill, numbered rail prefixes, invented curation copy and the hidden geography preference. Use the shared Ratings component with the M10 primary preference and up to two additional shown sources. Compute live `Ends HH:MM` through the shared format helper.
+- Open the Programme with **Continue watching** on the left and **Fresh picks** beside it on desktop. Stack them in that order on narrow screens. With no queue, give Fresh picks the full width. With one entry, show one bounded artwork card. Show up to four compact rows for a longer queue and expand the rest with **Show all**.
+- Keep detail links and playback actions separate. Resume a paused episode at its saved position. If a queue entry has no resume position, offer the next unwatched episode when the cached data supports it.
+- Default **What fits tonight?** to **Any length**. The 90-minute and 2-hour choices prioritise queue entries by their remaining time. Longer entries and entries with unknown runtimes stay available. Fresh picks are recently added, unstarted films, with versions grouped and queue titles excluded. Filter them by the full runtime and show their primary rating where available.
+- Remove the full-width feature, mood lens, Shuffle, Double Bill, numbered rail prefixes, invented curation copy and the hidden geography preference. Compute live `Ends HH:MM` through the shared format helper.
 - Keep **Highest rated** (primary source named, descending order, unrated titles excluded), **Under 100 minutes** (positive durations up to 6,000 seconds and live end times), **New releases** (recent release years first), **Recently added** (grouped by series), **Coming up**, and genre rails.
 - Update `e2e/watched-ui.mjs`, add `e2e/home-ui.mjs`, and capture mocked before/after shots in both themes at 390 and 1280 px.
 

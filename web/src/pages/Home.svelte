@@ -1,15 +1,13 @@
 <script lang="ts">
+  import { MediaQuery } from 'svelte/reactivity';
   import {
     api,
     type EpisodeCard,
-    type ItemDetail,
     type ItemSummary,
     type MovieCard,
     type TitleCard,
     type UpcomingShow,
   } from '../lib/api';
-  import { useAmbient } from '../lib/ambient.svelte';
-  import { detail } from '../lib/details.svelte';
   import { endsAtLabel, episodeLabel, formatDuration } from '../lib/format';
   import { byName } from '../lib/az';
   import {
@@ -25,7 +23,6 @@
   } from '../lib/library.svelte';
   import {
     airLabel,
-    crewWith,
     groupByTitle,
     onePerTitle,
     posterImg,
@@ -33,17 +30,13 @@
     showWideImg,
     titleHref,
   } from '../lib/meta';
-  import { SOURCE_NAMES, ratingScore, titleRatings } from '../lib/ratings';
-  import { morph } from '../lib/nav';
+  import { SOURCE_NAMES, ratingScore } from '../lib/ratings';
   import { resource } from '../lib/resource.svelte';
   import { href } from '../lib/router.svelte';
   import { app, rescan, scan } from '../lib/state.svelte';
-  import { artOf, progressOf } from '../lib/ui-types';
-  import Art, { type ArtItem } from '../components/Art.svelte';
   import Icon from '../components/Icon.svelte';
   import MediaCard from '../components/MediaCard.svelte';
   import Rail from '../components/Rail.svelte';
-  import Ratings from '../components/Ratings.svelte';
 
   $effect(() => {
     void app.libraryVersion;
@@ -114,121 +107,51 @@
   const films = $derived(groupByTitle([...movies.rows]).sort((a, b) => byName(a.item, b.item)));
   const moviePosters = $derived(prefersPosters(films.map((g) => g.item)));
 
-  // One deterministic feature: the newest unwatched film with a backdrop, else the newest film with
-  // a backdrop, else the newest film. The page paints it at once and enriches it as its detail lands.
-  const lead = $derived.by((): LibraryRow | undefined => {
-    const allMovies: LibraryRow[] = movies.rows.length ? [...movies.rows] : rows.filter((i) => i.kind === 'movie');
-    const newest = [...allMovies].sort(byAdded);
-    return (
-      newest.find((i) => !i.watched && 'backdrop' in i && i.backdrop) ??
-      newest.find((i) => 'backdrop' in i && i.backdrop) ??
-      newest[0]
-    );
-  });
-
-  /** What the hero reads: a full row, or a film's card when its detail could not be had. */
-  type HeroItem = ArtItem &
-    Pick<
-      ItemSummary,
-      | 'id'
-      | 'kind'
-      | 'title'
-      | 'show'
-      | 'year'
-      | 'season'
-      | 'episode'
-      | 'episodeTitle'
-      | 'certification'
-      | 'logo'
-      | 'genres'
-      | 'durationSec'
-      | 'width'
-      | 'height'
-      | 'hdr'
-      | 'progress'
-      | 'watched'
-    >;
-
-  const leadId = $derived(lead?.id);
-  let full = $state<{ id: number; item: ItemDetail | null }>();
-  $effect(() => {
-    const id = leadId;
-    if (id === undefined) return;
-    const ctl = new AbortController();
-    const d = detail(id, ctl.signal);
-    if (d.cached) full = { id, item: d.cached };
-    d.fresh.then(
-      (item) => {
-        if (!ctl.signal.aborted) full = { id, item };
-      },
-      () => {
-        if (!ctl.signal.aborted && full?.id !== id) full = { id, item: null };
-      },
-    );
-    return () => ctl.abort();
-  });
-  // The hero paints from the library row immediately; the detail enriches it once it lands.
-  const feature = $derived.by((): HeroItem | undefined => {
-    if (!lead) return undefined;
-    return full?.id === lead.id && full.item ? { ...full.item, watched: lead.watched, progress: lead.progress } : lead;
-  });
-  const featureDetail = $derived(full?.id === lead?.id ? full?.item : null);
-  const featureDirector = $derived.by(() => {
-    if (feature?.kind === 'episode') return '';
-    const dirs = crewWith(featureDetail?.meta, ['Director']);
-    return dirs.length ? dirs[0].name : '';
-  });
-  const featureBrief = $derived.by(() => {
-    return (
-      featureDetail?.meta?.overview ||
-      featureDetail?.episodeInfo?.overview ||
-      ('overview' in (feature ?? {}) ? (feature as { overview?: string }).overview : '') ||
-      featureDetail?.meta?.tagline ||
-      (feature?.genres?.length ? feature.genres.slice(0, 3).join(' · ') : '')
-    );
-  });
-  // The hero's ratings, in the user's configured order (M10), not a hard-coded priority.
-  const featureRatings = $derived.by(() => {
-    const fallback = lead && 'rating' in lead ? lead : null;
-    const metaObj = featureDetail?.meta ?? (lead ? { id: lead.id, kind: lead.kind, title: lead.title } : null);
-    return titleRatings(metaObj, fallback);
-  });
-
-  useAmbient(() => artOf(lead)?.color);
-
   const isEpisode = (i: Pick<ItemSummary, 'kind'>) => i.kind === 'episode';
   const cardTitle = (i: Pick<ItemSummary, 'kind' | 'title' | 'show'>) => (isEpisode(i) ? i.show || i.title : i.title);
   const cardSub = (i: Pick<ItemSummary, 'kind' | 'season' | 'episode' | 'episodeTitle' | 'year' | 'durationSec'>) =>
     isEpisode(i) ? [episodeLabel(i.season, i.episode), i.episodeTitle] : [i.year, formatDuration(i.durationSec)];
-  const resumeAt = (i: Pick<ItemSummary, 'progress' | 'durationSec'>) => (progressOf(i) > 0 ? (i.progress?.positionSec ?? 0) : 0);
+  type ResumeItem = ItemSummary | EpisodeCard;
+  const resumeAt = (i: ResumeItem) => i.progress?.watched ? 0 : (i.progress?.positionSec ?? 0);
+  const remaining = (i: ResumeItem) => Math.max(i.durationSec - resumeAt(i), 0);
+  const continueNote = (i: ResumeItem) =>
+    isEpisode(i) && !resumeAt(i) ? 'Next up' : remaining(i) ? `${formatDuration(remaining(i))} remaining` : 'In progress';
 
-  function leftLabel(i: Pick<ItemSummary, 'durationSec' | 'progress'>): string {
-    const rem = Math.max((i.durationSec || 0) - (i.progress?.positionSec ?? 0), 0);
-    return rem > 0 ? `${formatDuration(rem)} remaining` : 'In progress';
-  }
-
-  // Continue watching: one card per title; an in-progress episode hands off to its series' next
-  // unwatched episode (the cached list) when there is one.
+  // Keep a paused episode in the queue. An entry without a resume point can advance to the next episode.
   const continuing = $derived.by(() => {
     const items = onePerTitle(continueItems.filter((i) => !((findItem(i.id) ?? i).progress?.watched ?? false)));
-    return items.map((i) => nextUnwatched(i) ?? i);
+    const next = items.map((i) => nextUnwatched(i) ?? i);
+    const seen = new Set<number>();
+    return next.filter((i) => !seen.has(i.id) && !!seen.add(i.id));
   });
-  function nextUnwatched(i: ItemSummary): ItemSummary | undefined {
-    if (i.kind !== 'episode' || !i.show) return undefined;
+  function nextUnwatched(i: ItemSummary): EpisodeCard | undefined {
+    if (i.kind !== 'episode' || !i.show || resumeAt(i) > 0) return undefined;
     const eps = episodesOf(i.show).sort((a, b) => (a.season ?? 0) - (b.season ?? 0) || (a.episode ?? 0) - (b.episode ?? 0));
     const idx = eps.findIndex((e) => e.id === i.id || (e.season === i.season && e.episode === i.episode));
     if (idx < 0) return undefined;
-    // The cached card lacks a few full-row fields the continue list has; the rails read none of them.
-    return (eps.slice(idx + 1).find((e) => !e.watched) as ItemSummary | undefined);
+    return eps.slice(idx + 1).find((e) => !e.watched);
   }
-  const continueNote = (i: ItemSummary) => (i.kind === 'episode' && !progressOf(i) ? 'Next up' : leftLabel(i));
-
-  const featureRemainingSec = $derived.by(() => {
-    if (!feature?.durationSec) return 0;
-    const pos = resumeAt(feature);
-    return Math.max(feature.durationSec - pos, 60);
+  const desktop = new MediaQuery('min-width: 800px');
+  const timeOptions = [
+    { minutes: 0, label: 'Any length' },
+    { minutes: 90, label: '90 min' },
+    { minutes: 120, label: '2 hours' },
+  ];
+  let timeLimit = $state(0);
+  const resumePreviewCount = 4;
+  let showAll = $state(false);
+  const visibleCount = $derived(showAll ? continuing.length : resumePreviewCount);
+  const fitsTime = (seconds: number) => timeLimit === 0 || (seconds > 0 && seconds <= timeLimit * 60);
+  const fitsQueue = $derived(continuing.filter((i) => fitsTime(remaining(i))));
+  const restOfQueue = $derived(continuing.filter((i) => !fitsTime(remaining(i))));
+  const freshPicks = $derived.by(() => {
+    const queuedIds = new Set(continueItems.map((i) => i.id));
+    const queuedTitles = new Set(continueItems.flatMap((i) => i.kind === 'movie' && i.titleId ? [i.titleId] : []));
+    return films.map((g) => g.item)
+      .filter((m) => !m.watched && !m.progress?.positionSec && !queuedIds.has(m.id) && !(m.titleId && queuedTitles.has(m.titleId)) && fitsTime(m.durationSec))
+      .sort(byAdded)
+      .slice(0, continuing.length ? 4 : 6);
   });
-  const featureEndsAt = $derived(endsAtLabel(featureRemainingSec));
 
   // The rails, honestly labelled.
   const highestRated = $derived.by(() => {
@@ -266,16 +189,42 @@
   });
 </script>
 
+{#snippet resumeList(items: ResumeItem[], label: string)}
+  <ul class="resume-list" aria-label={label}>
+    {#each items as item (item.id)}
+      {@const position = resumeAt(item)}
+      {@const action = position ? 'Resume' : 'Play'}
+      {@const title = cardTitle(item)}
+      {@const playLabel = isEpisode(item) ? `${title} ${episodeLabel(item.season, item.episode)}` : title}
+      {@const single = continuing.length === 1 && desktop.current}
+      <li class="resume-item" class:single>
+        <MediaCard
+          {item}
+          compact={!single}
+          href={href.item(item.id)}
+          {title}
+          sub={single || isEpisode(item) ? [continueNote(item), ...cardSub(item)] : continueNote(item)}
+        />
+        <a class="btn resume-play" class:icon={!single} class:primary={single} href={href.play(item.id, position)} aria-label={`${action} ${playLabel}`}>
+          <Icon name="play" />
+          {#if single}{action}{/if}
+        </a>
+      </li>
+    {/each}
+  </ul>
+{/snippet}
+
 {#if bothLists.error && !bothLists.loaded}
   <div class="page center">
     <p class="error">{bothLists.error}</p>
     <button class="btn" onclick={() => ensureLibrary()}>Try again</button>
   </div>
 {:else if !bothLists.loaded}
-  <div class="loading" aria-busy="true" aria-label="Loading the library">
-    <div class="skeleton hero-sk"></div>
-    <div class="row-sk">
-      {#each Array(5) as _, i (i)}<div class="skeleton card-sk"></div>{/each}
+  <div class="home-stage" aria-busy="true" aria-label="Loading the library">
+    <div class="programme">
+      <ul class="picks-list" aria-hidden="true">
+        {#each Array(4) as _, i (i)}<li class="skeleton card-sk"></li>{/each}
+      </ul>
     </div>
   </div>
 {:else if rows.length === 0}
@@ -291,49 +240,65 @@
   </div>
 {:else}
   <div class="home-stage">
-    <!-- One deterministic editorial feature, painted from the library entry and enriched as it lands. -->
-    <section class="hero">
-      {#if feature}
-        <a class="feature-art" href={href.item(feature.id)} onclick={morph} aria-label={cardTitle(feature)}>
-          <Art item={feature} kind="backdrop" ratio="16 / 9" label={cardTitle(feature)} sizes="100vw" eager />
-        </a>
-
-        <div class="feature-copy">
-          <div class="hero-meta tabular">
-            {#if isEpisode(feature)}
-              {#if feature.year}<span>{feature.year}</span>{/if}
-              {#if feature.year && feature.durationSec}<span>·</span>{/if}
-              <span>{episodeLabel(feature.season, feature.episode)}{#if 'episodeTitle' in feature && feature.episodeTitle} — {feature.episodeTitle}{/if}</span>
-              {#if feature.durationSec}<span>·</span><span>{formatDuration(feature.durationSec)}</span>{/if}
-            {:else}
-              {#if feature.year}<span>{feature.year}</span>{/if}
-              {#if feature.year && (featureDirector || feature.durationSec)}<span>·</span>{/if}
-              {#if featureDirector}<span>{featureDirector}</span>{/if}
-              {#if featureDirector && feature.durationSec}<span>·</span>{/if}
-              {#if feature.durationSec}<span>{formatDuration(feature.durationSec)}</span>{/if}
-            {/if}
-          </div>
-
-          <a class="editorial-title-wrap" href={href.item(feature.id)} onclick={morph}>
-            <h1 class="editorial-title">{cardTitle(feature)}</h1>
-          </a>
-
-          {#if featureBrief}
-            <p class="editorial-brief">{featureBrief}</p>
-          {/if}
-
-          <Ratings ratings={featureRatings} />
-
-          <div class="hero-actions">
-            <a class="btn primary pill" href={href.play(feature.id, resumeAt(feature))}>
-              <Icon name="play" /><span>{resumeAt(feature) ? 'Resume' : 'Play'}{#if featureEndsAt} · {featureEndsAt}{/if}</span>
-            </a>
-            <a class="btn pill subtle" href={href.item(feature.id)} onclick={morph}>
-              <Icon name="info" /><span>Details</span>
-            </a>
-          </div>
+    <section class="programme" aria-labelledby="programme-heading">
+      <header class="programme-header">
+        <h1 id="programme-heading">What fits tonight?</h1>
+        <div class="chips" role="group" aria-label="Time available">
+          {#each timeOptions as option (option.minutes)}
+            <button class="chip" type="button" aria-pressed={timeLimit === option.minutes} onclick={() => (timeLimit = option.minutes)}>
+              {option.label}
+            </button>
+          {/each}
         </div>
-      {/if}
+      </header>
+      <div class="programme-columns" class:has-resume={continuing.length > 0}>
+        {#if continuing.length}
+          <section class="resume" aria-labelledby="resume-heading">
+            <header class="resume-header">
+              <h2 id="resume-heading">Continue watching</h2>
+              {#if continuing.length > resumePreviewCount}
+                <button class="chip" type="button" aria-expanded={showAll} aria-controls="continue-watching-list" onclick={() => (showAll = !showAll)}>
+                  {showAll ? 'Show fewer' : `Show all ${continuing.length}`}
+                </button>
+              {/if}
+            </header>
+            <div id="continue-watching-list">
+              {#if fitsQueue.length}
+                {@render resumeList(fitsQueue.slice(0, visibleCount), 'Continue watching')}
+              {/if}
+              {#if restOfQueue.length && fitsQueue.length < visibleCount}
+                <h3 class="resume-other">Other titles in progress</h3>
+                {@render resumeList(restOfQueue.slice(0, visibleCount - fitsQueue.length), 'Other titles in progress')}
+              {/if}
+            </div>
+          </section>
+        {/if}
+
+        <section class="picks" aria-labelledby="picks-heading">
+          <h2 id="picks-heading">Fresh picks</h2>
+          {#if freshPicks.length}
+            <ul class="picks-list">
+              {#each freshPicks as item (item.id)}
+                <li>
+                  <MediaCard
+                    {item}
+                    shape="poster"
+                    href={href.item(item.id)}
+                    title={item.title}
+                    rating={item.rating}
+                    sub={cardSub(item)}
+                    sizes={continuing.length
+                      ? '(max-width: 799px) 50vw, (max-width: 1023px) 28vw, 16vw'
+                      : '(max-width: 1023px) 50vw, 16vw'}
+                  />
+                </li>
+              {/each}
+            </ul>
+          {:else}
+            <p class="muted" role="status">{timeLimit ? 'No unstarted films fit this time limit.' : 'No unstarted films in your library.'}</p>
+          {/if}
+        </section>
+      </div>
     </section>
 
     <div class="rails">
@@ -348,21 +313,6 @@
             <button class="btn" onclick={dismiss}>Not now</button>
           </div>
         </aside>
-      {/if}
-
-      {#if continuing.length}
-        <Rail title="Continue watching" items={continuing} key={(i) => i.id} size="wide">
-          {#snippet card(i: ItemSummary)}
-            <MediaCard
-              item={i}
-              shape="wide"
-              href={href.item(i.id)}
-              title={cardTitle(i)}
-              note={continueNote(i)}
-              sub={cardSub(i)}
-            />
-          {/snippet}
-        </Rail>
       {/if}
 
       {#if highestRated.length >= 2}
@@ -454,64 +404,102 @@
     padding-top: calc(var(--bar-h) + env(safe-area-inset-top));
   }
 
-  /* One editorial feature over the rails. */
-  .hero {
-    padding: clamp(var(--space-1750), 3.5vw, var(--space-2750)) var(--gutter) var(--shelf-pad-y);
+  .programme {
+    padding: var(--shelf-pad-y) var(--gutter);
   }
-  .feature-art {
-    position: relative;
-    display: block;
-    height: clamp(220px, 20vw, 260px);
-    width: 100%;
-    overflow: hidden;
-    border-radius: var(--radius);
-    background: var(--surface-control);
-    box-shadow: var(--ring-hairline);
-    margin-bottom: var(--space-1150);
-  }
-  .feature-art :global(.picture) {
-    height: 100% !important;
-    width: 100% !important;
-    aspect-ratio: unset !important;
-  }
-  .feature-art :global(img) {
-    height: 100% !important;
-    width: 100% !important;
-    object-fit: cover !important;
-    transition: transform var(--motion-progress) var(--ease);
-  }
-  .feature-art:hover :global(img) {
-    transform: scale(1.03);
-  }
-  .feature-copy {
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-  }
-  .hero-meta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: var(--space-0450);
-    font-family: var(--font-mono);
-    font-size: var(--fs-xs);
-    letter-spacing: 0.04em;
-    color: var(--text-muted);
-    text-transform: uppercase;
-    margin-bottom: var(--space-0450);
-  }
-  .hero :global(.ratings) {
-    margin: 0 0 var(--space-1250) 0;
-  }
-  .hero-actions {
+
+  .programme-header,
+  .resume-header {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
+    justify-content: space-between;
     gap: var(--space-0750);
   }
-  .hero-actions :global(.icon) {
-    width: 0.95rem;
-    height: 0.95rem;
+
+  .programme-header {
+    margin-bottom: var(--space-1500);
+  }
+
+  .programme-columns {
+    display: grid;
+    align-items: start;
+    gap: var(--space-1500) var(--space-2000);
+  }
+
+  .resume-header,
+  .picks h2 {
+    margin-bottom: var(--space-0750);
+  }
+
+  .resume-list,
+  .picks-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+
+  .resume-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-0750);
+    padding-block: var(--space-0550);
+  }
+
+  .resume-item + .resume-item {
+    border-top: 1px solid var(--line);
+  }
+
+  .resume-item.single {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 24rem;
+    padding-block: 0;
+  }
+
+  .resume-play {
+    justify-self: start;
+  }
+
+  .resume-other {
+    margin-top: var(--space-0750);
+    padding-top: var(--space-0750);
+    border-top: 1px solid var(--line);
+    color: var(--text-muted);
+    font-family: var(--font-text);
+    font-size: var(--fs-sm);
+    font-weight: var(--fw-regular);
+  }
+
+  .picks-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-1000);
+  }
+
+  .card-sk {
+    aspect-ratio: 2 / 3;
+  }
+
+  @media (min-width: 800px) {
+    .programme-columns.has-resume {
+      grid-template-columns: minmax(18rem, 2fr) minmax(0, 5fr);
+    }
+
+    .has-resume .picks {
+      border-left: 1px solid var(--line);
+      padding-left: var(--space-2000);
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .picks-list {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+
+    .has-resume .picks-list {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
   }
 
   .rails {
@@ -547,28 +535,9 @@
     max-width: 34rem;
     margin: 0 auto;
   }
-  .loading {
-    padding: 0 0 var(--space-4000);
-  }
-  .hero-sk {
-    height: min(62vh, 48vw);
-  }
-  .row-sk {
-    display: flex;
-    gap: var(--space-1100);
-    padding: var(--space-2250) var(--gutter) 0;
-    overflow: hidden;
-  }
-  .card-sk {
-    flex: 0 0 clamp(220px, 22vw, 320px);
-    aspect-ratio: 16 / 9;
-  }
   @media (max-width: 600px) {
     .rails {
       padding-bottom: var(--space-6000);
-    }
-    .hero-sk {
-      height: 56vh;
     }
   }
 </style>

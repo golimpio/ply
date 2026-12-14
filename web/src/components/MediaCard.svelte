@@ -32,6 +32,7 @@
     item = undefined,
     img = undefined,
     shape = 'wide',
+    compact = false,
     href,
     title,
     sub = '',
@@ -47,6 +48,7 @@
     item?: CardItem;
     img?: Img | null;
     shape?: 'wide' | 'poster';
+    compact?: boolean;
     href: string;
     title: string;
     sub?: string | (string | number | null | undefined)[];
@@ -75,6 +77,7 @@
 
 <a
   class="card {shape}"
+  class:compact
   {href}
   onpointerenter={warm}
   ontouchstart={warm}
@@ -91,13 +94,13 @@
     <Picture
       img={picture}
       ratio={shape === 'poster' ? '2 / 3' : '16 / 9'}
-      sizes={sizes ?? (shape === 'poster' ? '(max-width: 600px) 40vw, 200px' : '(max-width: 600px) 70vw, 320px')}
+      sizes={sizes ?? (compact ? '88px' : shape === 'poster' ? '(max-width: 600px) 40vw, 200px' : '(max-width: 600px) 70vw, 320px')}
       label={label || title}
       {priority}
       {hold}
     />
-    {#if item}<div class="badges"><Badges {item} notable /></div>{/if}
-    {#if note || badge}
+    {#if item && !compact}<div class="badges"><Badges {item} notable /></div>{/if}
+    {#if !compact && (note || badge)}
       <div class="corner">
         {#if badge}<WatchBadge {badge} />{/if}
         {#if note}<span class="note">{note}</span>{/if}
@@ -127,6 +130,28 @@
   }
   .card.poster {
     contain-intrinsic-size: auto 390px;
+  }
+  .card.compact {
+    display: grid;
+    grid-template-columns: var(--space-5500) minmax(0, 1fr);
+    column-gap: var(--space-0750);
+    align-items: center;
+    content-visibility: visible;
+  }
+  .compact .frame {
+    grid-row: span 2;
+  }
+  .compact .title {
+    align-self: end;
+    margin: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .compact .sub {
+    align-self: start;
+    height: auto;
+    flex-wrap: wrap;
+    row-gap: var(--space-0150);
   }
   .frame {
     position: relative;

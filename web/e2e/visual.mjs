@@ -355,7 +355,7 @@ async function open(browser, width, opts = {}) {
     if (p === '/api/scan') return json(route, { running: false, itemCount: ITEMS.length, watching: [{ root: '/Volumes/NAS/Movies', watching: true, dirs: 263 }] });
     if (p === '/api/items') return routeItems(route, opts.items ?? ITEMS);
     if (p === '/api/shows') return json(route, opts.items ? [] : SHOWS);
-    if (p === '/api/continue') return json(route, opts.items ? [] : [byId[5], ITEMS.find((i) => i.id === 12)]);
+    if (p === '/api/continue') return json(route, opts.continueItems ?? (opts.items ? [] : [byId[5], byId[12]]));
     if (p === '/api/upcoming') return json(route, opts.items ? [] : UPCOMING);
     if (p === '/api/genres') return json(route, opts.items ? [] : GENRES);
     if (p === '/api/titles') return json(route, GENRE_TITLES[u.searchParams.get('genre')] ?? []);
@@ -518,8 +518,14 @@ async function openMenu(page) {
 }
 
 // Each shot: what to open, what to wait for, and whether the whole page or just the window is taken.
+const longQueue = [byId[5], byId[12], ...Array.from({ length: 8 }, (_, i) =>
+  movie(80 + i, `Film in progress ${i + 1}`, 2021, { durationSec: 5700 + i * 300, progress: { positionSec: 2400, watched: false } }),
+)];
 const SHOTS = [
   { name: 'home', hash: '#/', ready: 'text=Recently added', opts: { settings: { tmdbKeySet: false, tmdbKeySource: '' } }, full: true },
+  { name: 'home-fresh-only', hash: '#/', ready: 'text=Fresh picks', opts: { continueItems: [] } },
+  { name: 'home-one-resume', hash: '#/', ready: '.resume-item', opts: { continueItems: [byId[5]] } },
+  { name: 'home-long-queue', hash: '#/', ready: 'button:has-text("Show all 10")', opts: { continueItems: longQueue } },
   { name: 'home-empty', hash: '#/', ready: 'text=Nothing to watch yet', opts: { items: [] } },
   { name: 'token', hash: '#/', ready: 'input[type="password"]', opts: { auth: true } },
   { name: 'movies', hash: '#/movies', ready: '.grid a.card, .posters a.card', full: true },
@@ -633,8 +639,8 @@ const SHOTS = [
   } },
   // Hover.
   { name: 'hover-card', hash: '#/movies', ready: 'a.card', act: (page) => page.locator('a.card').first().hover() },
-  { name: 'hover-btn', hash: '#/', ready: 'text=Recently added', act: (page) => page.locator('a.btn:has-text("Details")').hover() },
-  { name: 'hover-primary', hash: '#/', ready: 'text=Recently added', act: (page) => page.locator('a.btn.primary:has-text("Play")').first().hover() },
+  { name: 'hover-btn', hash: '#/', ready: '.programme .chip', act: (page) => page.getByRole('button', { name: '90 min', exact: true }).hover() },
+  { name: 'hover-primary', hash: '#/', ready: '.resume-play', act: (page) => page.locator('.resume-play').first().hover() },
   { name: 'hover-menu', hash: '#/item/1', ready: 'ul.ratings .score-chip', act: async (page) => {
     await openMenu(page);
     await page.locator('[role="menuitem"]').nth(1).hover();

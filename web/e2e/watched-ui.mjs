@@ -636,9 +636,10 @@ const scenarios = {
   // Mutants caught: Home keeps a film in Continue watching once it is watched (no filter by the cache).
   async 'Continue watching drops a film once it is marked watched'(browser) {
     const { context, page } = await open(browser, { hash: '#/' });
-    const inRail = () => page.locator('section.rail', { hasText: 'Continue watching' }).locator('a.card[href^="#/item/3"]').count();
-    await until(async () => (await inRail()) > 0);
-    check('the film is in Continue watching (positive control)', (await inRail()) === 1);
+    const queue = page.getByRole('region', { name: 'Continue watching', exact: true });
+    const inQueue = () => queue.locator('a.card[href^="#/item/3"]').count();
+    await until(async () => (await inQueue()) > 0);
+    check('the film is in Continue watching (positive control)', (await inQueue()) === 1);
     await go(page, '#/item/3');
     await page.locator('.hero-actions button', { hasText: 'Mark as watched' }).click();
     await until(() => mock.puts.length > 0);
@@ -646,8 +647,8 @@ const scenarios = {
     await go(page, '#/');
     await page.locator('section.rail', { hasText: 'Recently added' }).waitFor();
     await sleep(300);
-    check('it is gone from the rail, though /api/continue still lists it', (await inRail()) === 0 && mock.continueList.includes(3));
-    const rewatch = await page.locator('section.rail', { hasText: 'Continue watching' }).locator('a.card[href^="#/item/8"]').count();
+    check('it is gone from the queue, though /api/continue still lists it', (await inQueue()) === 0 && mock.continueList.includes(3));
+    const rewatch = await queue.locator('a.card[href^="#/item/8"]').count();
     check('a film seen in one version and being watched again in another stays', rewatch === 1);
     const shelf = page.locator('section.rail', { hasText: 'Recently added' }).locator('a.card[href="#/item/3"]');
     check('its card on the Recently added shelf has the check', (await badgeOf(shelf))?.kind === 'done');
@@ -821,6 +822,10 @@ const scenarios = {
     const { context, page } = await open(browser, { hash: '#/movies' });
     await card(page, '#/item/3').waitFor();
     check('the film has no check before (positive control)', (await badgeOf(card(page, '#/item/3'))) === null);
+    const queued = page.getByRole('region', { name: 'Continue watching', exact: true }).locator('a.card[href^="#/item/3"]');
+    await go(page, '#/');
+    await queued.waitFor();
+    check('it starts in Continue watching (positive control)', (await queued.count()) === 1);
     await go(page, '#/play/3?t=4');
     await until(() => mock.progress.some((p) => p.answer?.watched), 15000);
     check('the player reported the end, answered watched', mock.progress.some((p) => p.id === 3 && p.answer?.watched), JSON.stringify(mock.progress));
@@ -831,7 +836,7 @@ const scenarios = {
     await go(page, '#/');
     await page.locator('section.rail', { hasText: 'Recently added' }).waitFor();
     await sleep(300);
-    check('it is gone from Continue watching', (await page.locator('section.rail', { hasText: 'Continue watching' }).locator('a.card[href^="#/item/3"]').count()) === 0);
+    check('it is gone from Continue watching', (await queued.count()) === 0);
     await context.close();
   },
 };

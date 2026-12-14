@@ -76,7 +76,7 @@ async function open(browser, { width, height = 900, theme = 'dark' }) {
     if (p === '/api/info') return json(route, { id: 'x', name: 'e2e', version: 'dev', authRequired: false });
     if (p === '/api/scan') return json(route, { running: false, itemCount: ITEMS.length, watching: [] });
     if (p === '/api/items') return routeItems(route, ITEMS);
-    if (p === '/api/continue') return json(route, [ITEMS[1]]);
+    if (p === '/api/continue') return json(route, [ITEMS[1], { ...ITEMS[2], progress: { positionSec: 600, watched: false } }]);
     if (p === '/api/upcoming' || p === '/api/genres' || p === '/api/collections' || p === '/api/receivers') return json(route, []);
     if (p === '/api/shows') return json(route, [{ show: SHOW, seasons: [1], episodeCount: 2, matchState: 'matched', needsReview: false }]);
     if (p === '/api/settings') return json(route, SETTINGS);
@@ -94,7 +94,7 @@ async function open(browser, { width, height = 900, theme = 'dark' }) {
 }
 
 const PAGES = [
-  ['Home', '#/', 'main .feature-art'],
+  ['Home', '#/', 'main .programme a.card'],
   ['Films', '#/movies', 'main .card'],
   ['Series', '#/shows', 'main .card'],
   ['a film', '#/item/1', 'main h1'],
@@ -125,14 +125,15 @@ async function audit(page) {
 const scenarios = {};
 for (const theme of ['dark', 'light']) {
   for (const width of [390, 1280]) {
-    // Mutants caught: Home's feature link without its aria-label (link-name); --text-faint, the
+    // Mutants caught: Home's icon-only resume link without its aria-label (link-name); --text-faint, the
     // accent pill's ground, Warm Paper's --ok, --warn and --accent at their old values (color-contrast).
     scenarios[`axe: ${theme}, ${width} px`] = async (browser) => {
       const { context, page, errors } = await open(browser, { width, theme });
       for (const [name, hash, ready] of PAGES) {
         await visit(page, hash, ready);
         if (theme === 'light') check(`${name} (${width}): the light theme is on (control)`, (await page.evaluate(() => document.documentElement.dataset.theme)) === 'light');
-        // Positive controls: the warn-coloured badges are on the page that is audited.
+        // Positive controls: check that the controls and badges we want to audit are actually present.
+        if (name === 'Home') check(`Home (${width}): a compact playback link is visible (control)`, (await page.locator('.resume-play.icon').count()) > 0);
         if (name === 'a film') check(`a film (${theme} ${width}): its HDR badge is there (control)`, (await page.locator('.badge.hdr').count()) > 0);
         if (name === 'an episode') check(`an episode (${theme} ${width}): its transcode method is there (control)`, (await page.locator('.badge.method.transcode').count()) > 0);
         const found = await audit(page);
