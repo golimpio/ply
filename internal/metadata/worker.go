@@ -85,7 +85,7 @@ type Status struct {
 	KeySet  bool `json:"keySet"`  // a TMDB key
 	// TVDBKeySet says there is a TVDB key. Shows is where shows come from: "tvdb",
 	// "tmdb" (no TVDB key), or "" (nothing may be asked). ShowsLine is the sentence for
-	// the status line: "Shows: TVDB", "Shows: TMDB (no TVDB key)", "TVDB unreachable"
+	// the status line: "Series: TVDB", "Series: TMDB (no TVDB key)", "TVDB unreachable"
 	// (TVDB's last answer was a failure of the network), "TVDB rejected the key or PIN"
 	// (it was a refusal), or "".
 	TVDBKeySet  bool       `json:"tvdbKeySet"`
@@ -294,7 +294,7 @@ func (w *Worker) Status(ctx context.Context) Status {
 	switch {
 	case !res.Enabled:
 	case res.TVDBKeySet():
-		st.Shows, st.ShowsLine = SourceTVDB, "Shows: TVDB"
+		st.Shows, st.ShowsLine = SourceTVDB, "Series: TVDB"
 		switch {
 		case res.TVDBRefused:
 			st.ShowsLine = "TVDB rejected the key or PIN"
@@ -302,7 +302,7 @@ func (w *Worker) Status(ctx context.Context) Status {
 			st.ShowsLine = "TVDB unreachable"
 		}
 	case res.KeySet():
-		st.Shows, st.ShowsLine = SourceTMDB, "Shows: TMDB (no TVDB key)"
+		st.Shows, st.ShowsLine = SourceTMDB, "Series: TMDB (no TVDB key)"
 	}
 	if c, err := w.o.Store.CountMatches(ctx); err == nil {
 		st.Pending, st.Unmatched, st.NeedsReview = c.Pending, c.Unmatched, c.NeedsReview

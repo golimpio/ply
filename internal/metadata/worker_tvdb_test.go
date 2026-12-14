@@ -95,7 +95,7 @@ func TestWorkerShowsComeFromTVDBAndMoviesFromTMDB(t *testing.T) {
 			t.Errorf("not prefetched: %s", f)
 		}
 	}
-	if st := e.w.Status(e.ctx); st.Shows != "tvdb" || st.ShowsLine != "Shows: TVDB" || !st.TVDBKeySet {
+	if st := e.w.Status(e.ctx); st.Shows != "tvdb" || st.ShowsLine != "Series: TVDB" || !st.TVDBKeySet {
 		t.Errorf("status = %+v", st)
 	}
 }
@@ -162,18 +162,18 @@ func TestWorkerTVDBOutOfReachIsABackoffNotAFallback(t *testing.T) {
 	if n := len(e.fake.Calls()); n != 0 {
 		t.Errorf("TMDB was asked: %q", e.fake.Calls())
 	}
-	if st := e.w.Status(e.ctx); st.ShowsLine != "Shows: TVDB" {
+	if st := e.w.Status(e.ctx); st.ShowsLine != "Series: TVDB" {
 		t.Errorf("status line = %q", st.ShowsLine)
 	}
 }
 
 func TestWorkerStatusLineSaysWhereShowsCome(t *testing.T) {
 	e := newWEnv(t) // TMDB only
-	if st := e.w.Status(e.ctx); st.Shows != "tmdb" || st.ShowsLine != "Shows: TMDB (no TVDB key)" || st.TVDBKeySet {
+	if st := e.w.Status(e.ctx); st.Shows != "tmdb" || st.ShowsLine != "Series: TMDB (no TVDB key)" || st.TVDBKeySet {
 		t.Errorf("TMDB only: %+v", st)
 	}
 	e.src.SetTVDB(&metadatatest.Fake{Source: metadata.SourceTVDB})
-	if st := e.w.Status(e.ctx); st.Shows != "tvdb" || st.ShowsLine != "Shows: TVDB" || !st.TVDBKeySet {
+	if st := e.w.Status(e.ctx); st.Shows != "tvdb" || st.ShowsLine != "Series: TVDB" || !st.TVDBKeySet {
 		t.Errorf("both: %+v", st)
 	}
 	e.src.Set(nil, true) // no TMDB key, TVDB alone

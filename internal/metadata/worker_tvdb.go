@@ -37,7 +37,7 @@ func isTVDB(err error) bool {
 func tvdbKeyRefused(err error) bool { return IsUnauthorized(err) && isTVDB(err) }
 
 // ErrNotTVDB means a show's episode order was asked for, and the show did not come from TVDB.
-var ErrNotTVDB = errors.New("only a show from TVDB has an episode order")
+var ErrNotTVDB = errors.New("only a series from TVDB has an episode order")
 
 // errSkip is what a fetch returns when the provider the title needs is not set up (a
 // show from TVDB with the TVDB key gone, a movie with no TMDB key): there is nothing

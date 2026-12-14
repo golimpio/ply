@@ -20,7 +20,7 @@ func scheduleTasks() []schedule.Task {
 			DefaultEnabled: true, DefaultAt: schedule.MustClock("02:30"),
 		},
 		{
-			ID: kindMetaMatch, Key: "match", Title: "Fill in movie and show details",
+			ID: kindMetaMatch, Key: "match", Title: "Fill in film and series details",
 			Detail:         "Matches what has no details yet and refreshes what is due. Needs the TMDB key, the TVDB key, or both.",
 			DefaultEnabled: true, DefaultAt: schedule.MustClock("03:00"),
 		},
@@ -32,7 +32,7 @@ func scheduleTasks() []schedule.Task {
 		},
 		{
 			ID: kindRatingsIMDb, Key: keyRatingsIMDb, Title: "Download IMDb ratings",
-			Detail:         "Downloads IMDb's datasets and fills in the IMDb ratings of movies, shows and episodes. IMDb refreshes them daily, so a weekly run is enough.",
+			Detail:         "Downloads IMDb's datasets and fills in the IMDb ratings of films, series and episodes. IMDb refreshes them daily, so a weekly run is enough.",
 			DefaultEnabled: true, DefaultAt: schedule.MustClock("04:00"), DefaultDays: []time.Weekday{time.Sunday},
 			After: []string{kindScanFull, kindMetaMatch},
 		},
@@ -62,9 +62,9 @@ func scheduleChecker(settings *metadata.Settings) schedule.Checker {
 				st.Missing = []string{"TMDB key", "TVDB key"}
 				st.Blocked = "Neither the TMDB key nor the TVDB key is set."
 			case !r.KeySet():
-				st.Warnings = []string{"The TMDB key is not set: movies are not looked up."}
+				st.Warnings = []string{"The TMDB key is not set: films are not looked up."}
 			case !r.TVDBKeySet():
-				st.Warnings = []string{"The TVDB key is not set: shows are looked up at TMDB."}
+				st.Warnings = []string{"The TVDB key is not set: series are looked up at TMDB."}
 			}
 			return st
 		case kindRatingsMDBList:

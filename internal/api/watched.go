@@ -107,7 +107,7 @@ func (s *Server) handleShowWatched(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	items, err := s.Store.SetShowWatched(r.Context(), sh.Name, watched)
-	s.answerWatched(w, r, "show", watched, items, err)
+	s.answerWatched(w, r, "series", watched, items, err)
 }
 
 // handleSeasonWatched is PUT /api/shows/{name}/seasons/{n}/watched: every episode of the season

@@ -265,7 +265,7 @@ const scenarios = {
       snapshot: snapshot({
         history: [
           finished(31, 'done', { title: 'Scan the library' }),
-          finished(32, 'failed', { title: 'Look up movie and show details', error: 'TMDB timed out' }),
+          finished(32, 'failed', { title: 'Look up film and series details', error: 'TMDB timed out' }),
           finished(33, 'cancelled', { title: 'Tidy the artwork and subtitle caches' }),
         ],
       }),
@@ -424,13 +424,13 @@ if (process.env.PLY_E2E_SHOTS) {
           SYNTHETIC,
         ],
         queued: [
-          job(21, { title: 'Look up movie and show details', user: true, priority: 0 }),
+          job(21, { title: 'Look up film and series details', user: true, priority: 0 }),
           job(22, { kind: 'cache.prune', title: 'Tidy the artwork and subtitle caches', priority: 50, attempts: 1, error: 'disk busy', runAt: new Date(Date.now() + 9 * 60_000).toISOString() }),
           ...Array.from({ length: 14 }, (_, i) => job(30 + i, { title: `Look up details for file ${i + 1}`, priority: 40 })),
         ],
         history: [
           finished(51, 'done', { kind: 'scan.dirs', title: 'Read new files in Movies' }),
-          finished(52, 'failed', { title: 'Look up movie and show details', error: 'TMDB did not answer in 10 s (network unreachable)' }),
+          finished(52, 'failed', { title: 'Look up film and series details', error: 'TMDB did not answer in 10 s (network unreachable)' }),
           finished(53, 'cancelled', { kind: 'cache.prune', title: 'Tidy the artwork and subtitle caches' }),
           finished(54, 'done', { kind: 'scan.full', title: 'Scan the library', startedAt: ago(4000), finishedAt: ago(3700) }),
         ],

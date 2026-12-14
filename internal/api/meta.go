@@ -480,7 +480,7 @@ func (s *Server) findShow(w http.ResponseWriter, r *http.Request) (store.Show, b
 			}
 		}
 	}
-	writeError(w, http.StatusNotFound, "show not found")
+	writeError(w, http.StatusNotFound, "series not found")
 	return store.Show{}, false
 }
 
@@ -707,7 +707,7 @@ func (s *Server) movieForMatch(w http.ResponseWriter, r *http.Request) (store.En
 		return store.Entry{}, false
 	}
 	if e.Kind != store.KindMovie {
-		writeError(w, http.StatusBadRequest, "only movies are matched one by one: match the show instead")
+		writeError(w, http.StatusBadRequest, "only films are matched one by one: match the series instead")
 		return store.Entry{}, false
 	}
 	return e, true
@@ -723,7 +723,7 @@ func (s *Server) handleMatchItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if ref.TVDBID != 0 || ref.TVDBSlug != "" {
-		writeError(w, http.StatusBadRequest, "TVDB has no movies: give tmdbId or imdbId")
+		writeError(w, http.StatusBadRequest, "TVDB has no films: give tmdbId or imdbId")
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), matchTimeout)

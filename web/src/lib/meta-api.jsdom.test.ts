@@ -11,6 +11,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+// Mutant caught: the old "Shows:" prefix (every source line read as a problem, in warn colour).
+describe('isSourceLine', () => {
+  it('tells where series come from apart from a problem', () => {
+    expect(m.isSourceLine('Series: TVDB')).toBe(true);
+    expect(m.isSourceLine('Series: TMDB (no TVDB key)')).toBe(true);
+    expect(m.isSourceLine('TVDB unreachable')).toBe(false);
+    expect(m.isSourceLine('TVDB rejected the key or PIN')).toBe(false);
+  });
+});
+
 type FetchCall = [string, RequestInit];
 
 function stubFetch(res: Response | Error) {
@@ -400,10 +410,10 @@ describe('metadata requests', () => {
     expect(t.unmapped).toBe(3);
     expect(t.episodeOrder).toBe('dvd');
     expect([t.genres, t.cast, t.crew]).toEqual([[], [], []]);
-    stubFetch(json({ error: 'TVDB has no episodes for this show in that order' }, 409));
+    stubFetch(json({ error: 'TVDB has no episodes for this series in that order' }, 409));
     await expect(m.api.patchTitle(9, { episodeOrder: 'absolute' })).rejects.toMatchObject({
       status: 409,
-      message: 'TVDB has no episodes for this show in that order',
+      message: 'TVDB has no episodes for this series in that order',
     });
   });
 
@@ -535,9 +545,9 @@ describe('metadata requests', () => {
   });
 
   it('reads the TVDB part of the status', async () => {
-    stubFetch(json({ enabled: true, keySet: false, tvdbKeySet: true, shows: 'tvdb', showsLine: 'Shows: TVDB', running: false, pending: 0, unmatched: 0, needsReview: 0, lastError: '' }));
+    stubFetch(json({ enabled: true, keySet: false, tvdbKeySet: true, shows: 'tvdb', showsLine: 'Series: TVDB', running: false, pending: 0, unmatched: 0, needsReview: 0, lastError: '' }));
     const st = await m.api.metadataStatus();
-    expect([st.keySet, st.tvdbKeySet, st.shows, st.showsLine]).toEqual([false, true, 'tvdb', 'Shows: TVDB']);
+    expect([st.keySet, st.tvdbKeySet, st.shows, st.showsLine]).toEqual([false, true, 'tvdb', 'Series: TVDB']);
   });
 
   it('reads a person’s TMDB and TVDB ids', async () => {
@@ -559,7 +569,7 @@ describe('metadata errors', () => {
     await expect(m.api.searchMetadata('movie', 'x')).rejects.toMatchObject({ status: 409 });
     stubFetch(json({ error: 'could not reach TMDB' }, 502));
     await expect(m.api.matchItem(1, { tmdbId: 1 })).rejects.toMatchObject({ status: 502, message: 'could not reach TMDB' });
-    stubFetch(json({ error: 'show not found' }, 404));
+    stubFetch(json({ error: 'series not found' }, 404));
     await expect(m.api.show('Nope')).rejects.toMatchObject({ status: 404 });
   });
 

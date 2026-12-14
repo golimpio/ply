@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { api } from '../../lib/api';
+  import { api, isSourceLine } from '../../lib/api';
   import { matchingStatus } from '../../lib/matching.svelte';
   import { resource } from '../../lib/resource.svelte';
   import { app } from '../../lib/state.svelte';
@@ -20,7 +20,7 @@
   const problem = $derived.by(() => {
     const m = status.data;
     if (!m?.enabled) return { shows: '', error: '' };
-    return { shows: m.showsLine && !m.showsLine.startsWith('Shows:') ? m.showsLine : '', error: m.lastError };
+    return { shows: m.showsLine && !isSourceLine(m.showsLine) ? m.showsLine : '', error: m.lastError };
   });
 </script>
 

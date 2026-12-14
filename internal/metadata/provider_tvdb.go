@@ -16,7 +16,7 @@ import (
 
 // ErrNoSuchOrder means TVDB has no episodes for the show in the order asked for
 // (a DVD or absolute order is something only some shows have).
-var ErrNoSuchOrder = errors.New("TVDB has no episodes for this show in that order")
+var ErrNoSuchOrder = errors.New("TVDB has no episodes for this series in that order")
 
 // TVDBProvider is the Provider backed by thetvdb.com. It has shows only: its
 // movie methods find nothing.
@@ -152,7 +152,7 @@ func atoi(s string) int {
 }
 
 func (p *TVDBProvider) Movie(context.Context, int64) (*store.TitleInput, error) {
-	return nil, &TVDBError{Op: "movie", Status: http.StatusNotFound, Message: "TVDB has no movies"}
+	return nil, &TVDBError{Op: "movie", Status: http.StatusNotFound, Message: "TVDB has no films"}
 }
 
 // seasonType is TVDB's name for an order of episodes.

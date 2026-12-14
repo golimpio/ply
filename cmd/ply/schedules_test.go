@@ -106,9 +106,9 @@ func TestScheduleChecker(t *testing.T) {
 			Missing: []string{"TMDB key", "TVDB key"}, Blocked: "Neither the TMDB key nor the TVDB key is set."},
 			schedule.Status{Missing: []string{"MDBList key"}, Blocked: "The MDBList key is not set."}, schedule.Status{}},
 		"TMDB only": {func(o *metadata.SettingsOptions) { tmdbKey(o); mdbKey(o) }, schedule.Status{
-			Warnings: []string{"The TVDB key is not set: shows are looked up at TMDB."}}, schedule.Status{}, schedule.Status{}},
+			Warnings: []string{"The TVDB key is not set: series are looked up at TMDB."}}, schedule.Status{}, schedule.Status{}},
 		"TVDB only": {func(o *metadata.SettingsOptions) { tvdbKey(o); mdbKey(o) }, schedule.Status{
-			Warnings: []string{"The TMDB key is not set: movies are not looked up."}}, schedule.Status{}, schedule.Status{}},
+			Warnings: []string{"The TMDB key is not set: films are not looked up."}}, schedule.Status{}, schedule.Status{}},
 		"no MDBList key": {func(o *metadata.SettingsOptions) { tmdbKey(o); tvdbKey(o) }, schedule.Status{},
 			schedule.Status{Missing: []string{"MDBList key"}, Blocked: "The MDBList key is not set."}, schedule.Status{}},
 		"lookups off": {func(o *metadata.SettingsOptions) { both(o); o.Disabled = true },

@@ -437,7 +437,7 @@ func TestSettingsTestOfTVDBPutsTheStatusLineRight(t *testing.T) {
 	if got := decode[SettingsTest](t, se.postTest("tvdb")); !got.OK {
 		t.Fatalf("test = %+v", got)
 	}
-	if got := line(); got != "Shows: TVDB" {
+	if got := line(); got != "Series: TVDB" {
 		t.Errorf("status line after a test that works = %q", got)
 	}
 

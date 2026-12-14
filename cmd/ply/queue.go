@@ -125,7 +125,7 @@ func newQueue(d queueDeps) *jobs.Queue {
 	q.Register(jobs.Spec{
 		Kind:     kindMetaMatch,
 		Priority: jobs.PriorityMatchNew,
-		Title:    func(json.RawMessage) string { return "Look up movie and show details" },
+		Title:    func(json.RawMessage) string { return "Look up film and series details" },
 		// Mostly network, but each item may probe its file and read its sidecars, which
 		// on a NAS shares the link with a film playing from it (measured 2026-11-05: the
 		// pass read the library during playback with lookups off). So it does not start

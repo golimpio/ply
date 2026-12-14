@@ -7,7 +7,7 @@ them in the UI. This builds on M6 and M8. The IDs needed are already stored: `ti
 
 | Source | What | How | Key |
 |---|---|---|---|
-| **IMDb** | rating /10 and the vote count, for movies, shows and episodes | IMDb's official non-commercial dataset `title.ratings.tsv.gz` (datasets.imdbws.com, refreshed daily, about 7 MB gzipped: `tconst`, `averageRating`, `numVotes`), joined on `imdb_id`; the episodes' ids come from `title.episode.tsv.gz` (about 40 MB: `tconst`, `parentTconst`, `seasonNumber`, `episodeNumber`) | none |
+| **IMDb** | rating /10 and the vote count, for films, series and episodes | IMDb's official non-commercial dataset `title.ratings.tsv.gz` (datasets.imdbws.com, refreshed daily, about 7 MB gzipped: `tconst`, `averageRating`, `numVotes`), joined on `imdb_id`; the episodes' ids come from `title.episode.tsv.gz` (about 40 MB: `tconst`, `parentTconst`, `seasonNumber`, `episodeNumber`) | none |
 | **TMDB** | user score /10 and votes | already fetched (`titles.rating`, `vote_count`) | the TMDB key |
 | **Rotten Tomatoes** | Tomatometer (critics %), the audience score %, and fresh/rotten/certified state | the MDBList API | an optional MDBList key (free: about 1,000 requests a day) |
 | **Metacritic** | Metascore /100 | MDBList | same |

@@ -233,7 +233,7 @@ func TestWorkerRefusedTVDBKeyInTheFeedHoldsBackOnlyTVDBsShare(t *testing.T) {
 	if e.fake.Count("Changes(") != tmdbFeed {
 		t.Errorf("TMDB's feed was asked %d more times: only TVDB's share was left", e.fake.Count("Changes(")-tmdbFeed)
 	}
-	if st := e.w.Status(e.ctx); st.ShowsLine != "Shows: TVDB" {
+	if st := e.w.Status(e.ctx); st.ShowsLine != "Series: TVDB" {
 		t.Errorf("status line = %q once TVDB answered", st.ShowsLine)
 	}
 }
@@ -290,7 +290,7 @@ func TestWorkerTVDBOutageInTheFeedDoesNotStallTMDBsRefresh(t *testing.T) {
 	if got := e.setting(metadata.SettingLastRefresh); got == last {
 		t.Error("the refresh is not marked complete")
 	}
-	if st := e.w.Status(e.ctx); st.ShowsLine != "Shows: TVDB" {
+	if st := e.w.Status(e.ctx); st.ShowsLine != "Series: TVDB" {
 		t.Errorf("status line = %q once TVDB answered", st.ShowsLine)
 	}
 }

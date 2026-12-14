@@ -622,9 +622,13 @@ export interface MetadataStatus {
   tvdbKeySet?: boolean;
   /** Where shows come from: 'tvdb', 'tmdb' (no TVDB key) or '' (nothing may be asked). */
   shows?: 'tvdb' | 'tmdb' | '';
-  /** The sentence for the status line ("Shows: TVDB", "TVDB unreachable"), shown as it is; '' for none. */
+  /** The sentence for the status line ("Series: TVDB", "TVDB unreachable"), shown as it is; '' for none. */
   showsLine?: string;
 }
+
+/** Whether a status line only says where series come from ("Series: TVDB"), rather than a problem
+ *  ("TVDB unreachable", "TVDB rejected the key or PIN"). The server's words: internal/metadata/worker.go. */
+export const isSourceLine = (line: string): boolean => line.startsWith('Series:');
 
 export type KeySource = 'flag' | 'env' | 'settings' | 'default' | '';
 

@@ -272,7 +272,7 @@ const SETTINGS = {
   mdblistAttribution: 'Ratings from Rotten Tomatoes, Metacritic, Letterboxd and Trakt provided by MDBList.', mdblistAttributionUrl: 'https://mdblist.com',
   imdbDatasetUpdatedAt: '2026-11-03T06:00:00Z',
 };
-const STATUS = { enabled: true, keySet: true, tvdbKeySet: true, shows: 'tvdb', showsLine: 'Shows: TVDB', running: false, pending: 0, unmatched: 1, needsReview: 2, lastRefresh: ago(2 * DAY), lastError: '' };
+const STATUS = { enabled: true, keySet: true, tvdbKeySet: true, shows: 'tvdb', showsLine: 'Series: TVDB', running: false, pending: 0, unmatched: 1, needsReview: 2, lastRefresh: ago(2 * DAY), lastError: '' };
 const job = (id, over = {}) => ({ id, kind: 'meta.match', title: `Match job ${id}`, priority: 20, state: 'queued', user: false, done: 0, total: 0, attempts: 0, createdAt: ago(600 - id), ...over });
 const PLAY = { id: 'abc123', sessionId: 'abc123', itemId: 2, title: 'Alien', kind: 'transcode', client: '192.168.1.20 · Safari', startedAt: ago(900), lastSeenAt: ago(2), positionSec: 754, paused: false };
 const SNAPSHOT = {

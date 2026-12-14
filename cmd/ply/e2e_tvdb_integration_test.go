@@ -319,7 +319,7 @@ func TestEndToEndTVDB(t *testing.T) {
 		t.Errorf("settings = %s", body)
 	}
 	_, body = get("/api/metadata/status")
-	if !strings.Contains(string(body), `"showsLine":"Shows: TVDB"`) || !strings.Contains(string(body), `"tvdbKeySet":true`) {
+	if !strings.Contains(string(body), `"showsLine":"Series: TVDB"`) || !strings.Contains(string(body), `"tvdbKeySet":true`) {
 		t.Errorf("status = %s", body)
 	}
 	if len(tvdb.logins) == 0 || strings.Contains(strings.Join(tvdb.logins, "|"), `"pin"`) {

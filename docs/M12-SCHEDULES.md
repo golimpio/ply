@@ -14,9 +14,9 @@ the same work, with the same priority, governor and Activity entries.
 | Task (queue kind) | What it fills in | Key | Default |
 |---|---|---|---|
 | `scan.full` | walks every library folder and reads what is new or changed | none | every day at 02:30 |
-| `meta.match` | details that are missing or due, movies at TMDB and shows at TVDB | a TMDB key, a TVDB key, or both | every day at 03:00 |
+| `meta.match` | details that are missing or due, films at TMDB and series at TVDB | a TMDB key, a TVDB key, or both | every day at 03:00 |
 | `ratings.mdblist` | Rotten Tomatoes, Metacritic, Letterboxd and Trakt ratings of the titles that lack one or are due, within MDBList's daily budget | the MDBList key | every day at 03:30 |
-| `ratings.imdb` | IMDb's datasets, and the IMDb ratings of movies, shows and episodes | none (the privacy switch) | Sundays at 04:00 |
+| `ratings.imdb` | IMDb's datasets, and the IMDb ratings of films, series and episodes | none (the privacy switch) | Sundays at 04:00 |
 
 `ratings.imdb` is weekly because IMDb republishes daily and the job itself keeps its own week (`IMDbEvery`); running
 it every night would ask for a file that has not changed.
@@ -51,7 +51,7 @@ The checker (`scheduleChecker`) is the same answer for the log and for the page:
 - the privacy switch is first: with online lookups off, `meta.match` and both ratings tasks cannot run, and say so;
 - `ratings.mdblist` needs the MDBList key; without it the task is blocked and the page names the key;
 - `meta.match` needs one of the two provider keys: with neither it is blocked, with one of them it runs and warns
-  what the absent key means (movies at TMDB only, shows looked up at TMDB); the built-in TMDB and TVDB keys mean
+  what the absent key means (films at TMDB only, series looked up at TMDB); the built-in TMDB and TVDB keys mean
   this is usually a warning rather than a refusal;
 - `scan.full` needs nothing, and `ratings.imdb` needs only the privacy switch.
 

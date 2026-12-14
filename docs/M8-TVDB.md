@@ -67,7 +67,7 @@ This builds on M6 (docs/M6-METADATA.md). Only what differs is written here.
 
 ## API and UI
 - **Settings:** a "TVDB" card holds the PIN field, plus a key field only when no key is built in.
-  - The status line reads "Shows: TVDB", "Shows: TMDB (no TVDB key)", "TVDB unreachable" (an outage) or "TVDB rejected the
+  - The status line reads "Series: TVDB", "Series: TMDB (no TVDB key)", "TVDB unreachable" (an outage) or "TVDB rejected the
     key or PIN" (a refusal: the two are kept apart, `Resolved.TVDBDown` and `TVDBRefused`).
   - "Test" checks the login: `POST /api/settings/test {"provider": "tmdb" | "tvdb"}` logs in (TVDB, with the PIN if there
     is one) or asks TMDB's configuration, with the key **in use** (a flag, the environment, the settings or the build
@@ -209,8 +209,8 @@ plain (`TVDBImagePath`, a jpg, jpeg or png extension) and is fetched only from `
 w92 to w342 are TVDB's `_t` thumbnail (the original when TVDB has none), the rest the original. Cached under
 `<data>/images/tvdb/<size>/<path>`.
 
-**Status line.** `GET /api/metadata/status` has `tvdbKeySet`, `shows` (`tvdb`, `tmdb` or `""`) and `showsLine`: "Shows: TVDB",
-"Shows: TMDB (no TVDB key)", "TVDB unreachable" (TVDB's last answer was a network failure) or "TVDB rejected the key or PIN"
+**Status line.** `GET /api/metadata/status` has `tvdbKeySet`, `shows` (`tvdb`, `tmdb` or `""`) and `showsLine`: "Series: TVDB",
+"Series: TMDB (no TVDB key)", "TVDB unreachable" (TVDB's last answer was a network failure) or "TVDB rejected the key or PIN"
 (it was a refusal). A key that logs in (`Settings.Update`) clears both.
 
 **Attribution.** thetvdb.com/api-information (read 2026-11-05) asks for a direct link to TheTVDB.com shown to users who see

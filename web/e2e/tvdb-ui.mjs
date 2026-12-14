@@ -76,7 +76,7 @@ const settings = (over = {}) => ({
   ...over,
 });
 const status = (over = {}) => ({
-  enabled: true, keySet: true, tvdbKeySet: true, shows: 'tvdb', showsLine: 'Shows: TVDB', running: false, pending: 0, unmatched: 0, needsReview: 0, lastError: '', ...over,
+  enabled: true, keySet: true, tvdbKeySet: true, shows: 'tvdb', showsLine: 'Series: TVDB', running: false, pending: 0, unmatched: 0, needsReview: 0, lastError: '', ...over,
 });
 
 const CANDIDATES = [
@@ -434,7 +434,7 @@ const scenarios = {
     let cleared = false;
     const { context, page, hits } = await open(browser, {
       settings: { tvdbKeySet: true, tvdbKeySource: 'settings' },
-      status: () => status({ showsLine: cleared ? 'Shows: TVDB' : 'TVDB rejected the key or PIN' }),
+      status: () => status({ showsLine: cleared ? 'Series: TVDB' : 'TVDB rejected the key or PIN' }),
       test: (provider, n) => {
         if (n === 1) return { ok: false, error: 'TVDB rejected the key or PIN' };
         cleared = true;
@@ -595,7 +595,7 @@ const scenarios = {
   // Mutants caught: showsLine not shown (or reworded); the "No TMDB key" sentence that ignores
   // tvdbKeySet, and Refresh all details off when only TVDB has a key.
   async 'Status: showsLine as given, and a TVDB key counts as a key'(browser) {
-    for (const line of ['Shows: TVDB', 'Shows: TMDB (no TVDB key)', 'TVDB rejected the key or PIN']) {
+    for (const line of ['Series: TVDB', 'Series: TMDB (no TVDB key)', 'TVDB rejected the key or PIN']) {
       const { context, page } = await open(browser, { status: { showsLine: line } });
       await page.goto(`${base}/#/settings?tab=details`);
       const el = page.locator('.status .shows-line');
@@ -627,7 +627,7 @@ const scenarios = {
         n === 1
           ? [200, titleDetail({ source: 'tvdb', episodeOrder: body.episodeOrder, unmapped: 2 })]
           : n === 2
-            ? [409, { error: 'TVDB has no episodes for this show in that order' }]
+            ? [409, { error: 'TVDB has no episodes for this series in that order' }]
             : [502, { error: 'could not reach TVDB: dial tcp: i/o timeout' }],
     });
     await page.goto(`${base}/#/shows/${encodeURIComponent(SHOW)}`);
@@ -650,7 +650,7 @@ const scenarios = {
 
     await select.selectOption('absolute');
     await page.locator('.order-msg[role="alert"]').waitFor();
-    check('a 409: the server’s words', (await text(page.locator('.order-msg[role="alert"]'))) === 'TVDB has no episodes for this show in that order');
+    check('a 409: the server’s words', (await text(page.locator('.order-msg[role="alert"]'))) === 'TVDB has no episodes for this series in that order');
     check('a 409: the picker goes back to the order the show has', (await select.inputValue()) === 'dvd');
     check('a 409: the unmapped note is gone', (await page.locator('.order-msg[role="status"]').count()) === 0);
 

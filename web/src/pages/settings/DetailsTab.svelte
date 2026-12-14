@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { api } from '../../lib/api';
+  import { api, isSourceLine } from '../../lib/api';
   import { messageOf } from '../../lib/errors';
   import { matchingStatus } from '../../lib/matching.svelte';
   import { href } from '../../lib/router.svelte';
@@ -150,9 +150,9 @@
         {/if}
         {#if m.lastRefresh}<span class="muted">Last refreshed {when(m.lastRefresh)}.</span>{/if}
       </p>
-      <!-- The server's own sentence: "Shows: TVDB", "Shows: TMDB (no TVDB key)", "TVDB unreachable"... -->
+      <!-- The server's own sentence: "Series: TVDB", "Series: TMDB (no TVDB key)", "TVDB unreachable"... -->
       {#if m.enabled && m.showsLine}
-        <p class="shows-line" class:muted={m.showsLine.startsWith('Shows:')} class:warn={!m.showsLine.startsWith('Shows:')}>
+        <p class="shows-line" class:muted={isSourceLine(m.showsLine)} class:warn={!isSourceLine(m.showsLine)}>
           {m.showsLine}
         </p>
       {/if}

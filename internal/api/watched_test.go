@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"ply/internal/store"
@@ -301,6 +302,18 @@ func TestShowCountsAreOfEpisodesAndLeaveTheSpecialsOut(t *testing.T) {
 	}
 	if c := m.card("series"); !c.Watched || *c.EpisodeCounts != (EpisodeCounts{EpisodeCount: 1, WatchedEpisodes: 1}) {
 		t.Errorf("the series card = %+v / %+v", c, c.EpisodeCounts)
+	}
+}
+
+// The web UI shows a 404's words as they are: they say series, as the UI does.
+// Mutant caught: findShow's "show not found".
+func TestAnUnknownSeriesIsSaidInTheUIsWords(t *testing.T) {
+	m := newMetaEnv(t, "")
+	wantStatus(t, m.putWatched("/api/shows/Cool%20Show/watched", markWatched), 200) // control: a known series is served
+	rec := m.putWatched("/api/shows/Nope/watched", markWatched)
+	wantJSONError(t, rec, 404)
+	if !strings.Contains(rec.Body.String(), `"series not found"`) {
+		t.Errorf("body = %s, want series not found", rec.Body.String())
 	}
 }
 

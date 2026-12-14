@@ -101,7 +101,7 @@ const schedulesView = () => {
   const last = yesterday.toISOString();
   return [
     { task: 'scan.full', title: 'Scan the library', detail: 'Walks every library folder and reads the files that are new or changed.', enabled: true, at: '02:30', days: [], lastRun: last, next, missing: [], warnings: [] },
-    { task: 'meta.match', title: 'Fill in movie and show details', detail: 'Matches what has no details yet and refreshes what is due.', enabled: true, at: '03:00', days: [1, 2, 3, 4, 5], lastRun: last, next, missing: [], warnings: ['The TVDB key is not set: shows are looked up at TMDB.'] },
+    { task: 'meta.match', title: 'Fill in film and series details', detail: 'Matches what has no details yet and refreshes what is due.', enabled: true, at: '03:00', days: [1, 2, 3, 4, 5], lastRun: last, next, missing: [], warnings: ['The TVDB key is not set: series are looked up at TMDB.'] },
     { task: 'ratings.mdblist', title: 'Fill in Rotten Tomatoes and other ratings', detail: 'Asks MDBList for the Rotten Tomatoes, Metacritic, Letterboxd and Trakt ratings.', enabled: true, at: '03:30', days: [], blocked: 'The MDBList key is not set.', missing: ['MDBList key'], warnings: [] },
     { task: 'ratings.imdb', title: 'Download IMDb ratings', detail: "Downloads IMDb's datasets and fills in the IMDb ratings.", enabled: false, at: '04:00', days: [7], lastRun: last, missing: [], warnings: [] },
   ];
@@ -145,7 +145,7 @@ async function open(browser, opts = {}) {
     if (p === '/api/folders') return json(route, [{ id: 1, path: '/Volumes/Media/Movies', kind: 'movies', itemCount: 12, missing: false }]);
     if (p === '/api/metadata/review') return json(route, opts.review ?? []);
     if (p === '/api/metadata/status')
-      return json(route, { enabled: true, keySet: true, tvdbKeySet: true, running: false, pending: 0, unmatched: 0, needsReview: 0, lastError: '', showsLine: 'Shows: TVDB', ...opts.status });
+      return json(route, { enabled: true, keySet: true, tvdbKeySet: true, running: false, pending: 0, unmatched: 0, needsReview: 0, lastError: '', showsLine: 'Series: TVDB', ...opts.status });
     if (p === '/api/metadata/search' && opts.search) return json(route, opts.search[1], opts.search[0]);
     if (p === '/api/jobs') return json(route, snapshot);
     if (p === '/api/schedules' && method === 'GET') return json(route, st.schedules);
